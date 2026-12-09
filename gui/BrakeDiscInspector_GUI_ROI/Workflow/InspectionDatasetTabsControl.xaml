@@ -11,11 +11,59 @@
              d:DataContext="{d:DesignInstance Type=dt:DesignWorkflowViewModel, IsDesignTimeCreatable=True}"
              d:DesignHeight="300"
              d:DesignWidth="480">
+    <UserControl.Resources>
+        <Style x:Key="InspectionDatasetTabItemStyle"
+               TargetType="{x:Type TabItem}">
+            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
+            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.ControlLabel}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TabItem}">
+                        <Border x:Name="TabChrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1,1,1,0"
+                                CornerRadius="4,4,0,0"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter ContentSource="Header"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabChrome" Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabChrome" Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}" />
+                                <Setter TargetName="TabChrome" Property="BorderBrush" Value="{DynamicResource UI.Brush.Accent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="TabChrome" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
     <TabControl ItemsSource="{Binding InspectionRois}"
+                ItemContainerStyle="{StaticResource InspectionDatasetTabItemStyle}"
                 SelectedItem="{Binding SelectedInspectionRoi}">
         <TabControl.ItemTemplate>
             <DataTemplate DataType="{x:Type m:InspectionRoiConfig}">
-                <TextBlock Text="{Binding Name}"/>
+                <TextBlock Text="{Binding Name}"
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type TabItem}}}"/>
             </DataTemplate>
         </TabControl.ItemTemplate>
         <TabControl.ContentTemplate>

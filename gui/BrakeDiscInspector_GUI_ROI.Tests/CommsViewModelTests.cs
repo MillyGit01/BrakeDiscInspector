@@ -3,6 +3,122 @@ using BrakeDiscInspector_GUI_ROI.Comms;
 public sealed class CommsViewModelTests
 {
     [Fact]
+    public async Task ToggleOutput_WhenS7Disconnected_DoesNotWriteAndReportsDisconnected()
+    {
+        var plcConfig = new PlcConfig("192.168.0.1", 0, 1);
+        var cameraConfig = new CameraConfig(CameraProviders.Disabled, string.Empty, string.Empty);
+        var plcClient = new RecordingPlcClient(plcConfig, isConnected: false);
+
+        using var vm = new CommsViewModel(
+            plcConfig,
+            "S7",
+            (_, _) => plcClient,
+            cameraConfig,
+            _ => new NoopCameraClient(cameraConfig),
+            saveSettingsAsync: null,
+            inspectImageAsync: null,
+            pollIntervalMs: 100,
+            requirePartPresent: true,
+            autoConnectOnStartup: false,
+            autoRunInspection: false);
+
+        vm.ToggleOutputCommand.Execute(PlcSignalId.OpenGripper);
+
+        await WaitForAsync(() => vm.ConnectionStatus == "PLC is disconnected");
+
+        Assert.Empty(plcClient.WriteHistory);
+        Assert.Equal("PLC is disconnected", vm.CycleStatus);
+    }
+
+    [Fact]
+    public void FlirProvider_IgnoresLegacyFolderSource()
+    {
+        var plcConfig = new PlcConfig("192.168.0.1", 0, 1);
+        var cameraConfig = new CameraConfig(
+            CameraProviders.FlirBlackfly,
+            @"C:\Users\corre\source\repos\BrakeDiscInspector\Fotos Samples",
+            string.Empty,
+            alias: "Blackfly",
+            serialNumber: string.Empty);
+        CameraConfig? createdCameraConfig = null;
+
+        using var vm = new CommsViewModel(
+            plcConfig,
+            "Simulation",
+            (_, _) => new RecordingPlcClient(plcConfig, isConnected: true),
+            cameraConfig,
+            config =>
+            {
+                createdCameraConfig = config;
+                return new NoopCameraClient(config);
+            },
+            saveSettingsAsync: null,
+            inspectImageAsync: null,
+            pollIntervalMs: 100,
+            requirePartPresent: true,
+            autoConnectOnStartup: false,
+            autoRunInspection: false);
+
+        Assert.Equal(CameraProviders.FlirBlackfly, vm.CameraProvider);
+        Assert.Equal(string.Empty, vm.CameraSource);
+        Assert.Equal(string.Empty, createdCameraConfig?.Source);
+        Assert.Equal("Source is only used by Folder provider", vm.CameraSourceDisplay);
+    }
+
+    [Fact]
+    public void LegacySimulationMode_NormalizesToEmulating()
+    {
+        var plcConfig = new PlcConfig("192.168.0.1", 0, 1);
+        var cameraConfig = new CameraConfig(CameraProviders.Disabled, string.Empty, string.Empty);
+
+        using var vm = new CommsViewModel(
+            plcConfig,
+            "Simulation",
+            (_, _) => new RecordingPlcClient(plcConfig, isConnected: true),
+            cameraConfig,
+            _ => new NoopCameraClient(cameraConfig),
+            saveSettingsAsync: null,
+            inspectImageAsync: null,
+            pollIntervalMs: 100,
+            requirePartPresent: true,
+            autoConnectOnStartup: false,
+            autoRunInspection: false);
+
+        Assert.Equal("Emulating", vm.PlcMode);
+        Assert.Contains("Emulating", vm.PlcModes);
+        Assert.DoesNotContain("Simulation", vm.PlcModes);
+        Assert.Equal("PLC emulating", vm.PlcConnectionIndicatorText);
+    }
+
+    [Fact]
+    public async Task EmulatedPlc_OutputsProduceCellLikeInputResponses()
+    {
+        var plcConfig = new PlcConfig("192.168.0.1", 0, 1);
+        using var plc = new SimulatedPlcClient(plcConfig);
+
+        await plc.ConnectAsync();
+        await plc.WriteOutputsAsync(new Dictionary<PlcSignalId, bool>
+        {
+            [PlcSignalId.Trigger1] = true,
+            [PlcSignalId.RotateCommand] = true,
+            [PlcSignalId.CloseGripper] = true
+        });
+
+        var values = await plc.ReadAsync();
+        Assert.True(values[PlcSignalId.StartInspection]);
+        Assert.True(values[PlcSignalId.Rotating]);
+        Assert.True(values[PlcSignalId.GripperClosed]);
+        Assert.False(values[PlcSignalId.GripperOpen]);
+
+        await Task.Delay(950);
+
+        values = await plc.ReadAsync();
+        Assert.False(values[PlcSignalId.StartInspection]);
+        Assert.False(values[PlcSignalId.Rotating]);
+        Assert.True(values[PlcSignalId.GripperClosed]);
+    }
+
+    [Fact]
     public async Task TriggerCameraViaPlcCommand_PulsesTrigger1Output()
     {
         var plcConfig = new PlcConfig("192.168.0.1", 0, 1);
@@ -29,6 +145,77 @@ public sealed class CommsViewModelTests
         Assert.True(plcClient.WriteHistory[0][PlcSignalId.Trigger1]);
         Assert.False(plcClient.WriteHistory[1][PlcSignalId.Trigger1]);
         Assert.Equal("PLC camera trigger pulse", vm.CycleStatus);
+    }
+
+    [Fact]
+    public async Task ApplyTurningTable_WritesSpeedAndAngleToPlcClient()
+    {
+        var plcConfig = new PlcConfig("192.168.0.1", 0, 1);
+        var cameraConfig = new CameraConfig(CameraProviders.Disabled, string.Empty, string.Empty);
+        var plcClient = new RecordingPlcClient(plcConfig, isConnected: true);
+
+        using var vm = new CommsViewModel(
+            plcConfig,
+            "S7",
+            (_, _) => plcClient,
+            cameraConfig,
+            _ => new NoopCameraClient(cameraConfig),
+            saveSettingsAsync: null,
+            inspectImageAsync: null,
+            pollIntervalMs: 100,
+            requirePartPresent: true,
+            autoConnectOnStartup: false,
+            autoRunInspection: false)
+        {
+            TurningTableSpeed = 1500,
+            TurningTableAngleDeg = 180
+        };
+
+        vm.ApplyTurningTableCommand.Execute(null);
+
+        await WaitForAsync(() => plcClient.TurningTableHistory.Count == 1);
+
+        Assert.Equal(((ushort)1500, 180u), plcClient.TurningTableHistory[0]);
+        Assert.Equal("Applied speed 1500, angle 180 deg", vm.TurningTableStatus);
+    }
+
+    [Fact]
+    public async Task StartTurningTable_WhenPreviousMoveIsActive_DoesNotInterruptIt()
+    {
+        var plcConfig = new PlcConfig("192.168.0.1", 0, 1);
+        var cameraConfig = new CameraConfig(CameraProviders.Disabled, string.Empty, string.Empty);
+        var plcClient = new RecordingPlcClient(plcConfig, isConnected: true)
+        {
+            TurningDiagnostics = new PlcTurningDiagnosticsSnapshot
+            {
+                Marcha = true,
+                ActualSpeed = 250
+            }
+        };
+
+        using var vm = new CommsViewModel(
+            plcConfig,
+            "S7",
+            (_, _) => plcClient,
+            cameraConfig,
+            _ => new NoopCameraClient(cameraConfig),
+            saveSettingsAsync: null,
+            inspectImageAsync: null,
+            pollIntervalMs: 100,
+            requirePartPresent: true,
+            autoConnectOnStartup: false,
+            autoRunInspection: false)
+        {
+            TurningTableSpeed = 900,
+            TurningTableAngleDeg = 90
+        };
+
+        vm.StartTurningTableCommand.Execute(null);
+
+        await WaitForAsync(() => vm.TurningTableStatus == "Turn already in progress");
+
+        Assert.Empty(plcClient.WriteHistory);
+        Assert.Empty(plcClient.TurningTableHistory);
     }
 
     private static async Task WaitForAsync(Func<bool> predicate)
@@ -59,6 +246,12 @@ public sealed class CommsViewModelTests
 
         public List<Dictionary<PlcSignalId, bool>> WriteHistory { get; } = new();
 
+        public List<(ushort Speed, uint AngleDeg)> TurningTableHistory { get; } = new();
+
+        public PlcTurningDiagnosticsSnapshot? TurningDiagnostics { get; init; }
+
+        public PlcCellCycleDiagnosticsSnapshot? CellCycleDiagnostics { get; init; }
+
         public Task ConnectAsync(CancellationToken ct = default) => Task.CompletedTask;
 
         public Task DisconnectAsync() => Task.CompletedTask;
@@ -66,11 +259,26 @@ public sealed class CommsViewModelTests
         public Task<IDictionary<PlcSignalId, bool>> ReadAsync(CancellationToken ct = default)
             => Task.FromResult((IDictionary<PlcSignalId, bool>)new Dictionary<PlcSignalId, bool>());
 
+        public Task<PlcTurningDiagnosticsSnapshot?> ReadTurningDiagnosticsAsync(CancellationToken ct = default)
+            => Task.FromResult(TurningDiagnostics);
+
+        public Task<PlcCellCycleDiagnosticsSnapshot?> ReadCellCycleDiagnosticsAsync(CancellationToken ct = default)
+            => Task.FromResult(CellCycleDiagnostics);
+
         public Task WriteOutputsAsync(IDictionary<PlcSignalId, bool> outputs, CancellationToken ct = default)
         {
             WriteHistory.Add(new Dictionary<PlcSignalId, bool>(outputs));
             return Task.CompletedTask;
         }
+
+        public Task WriteTurningTableAsync(ushort speed, uint angleDeg, CancellationToken ct = default)
+        {
+            TurningTableHistory.Add((speed, angleDeg));
+            return Task.CompletedTask;
+        }
+
+        public Task WriteTurningPartSelectionAsync(ushort partNumber, CancellationToken ct = default)
+            => Task.CompletedTask;
 
         public void Dispose()
         {

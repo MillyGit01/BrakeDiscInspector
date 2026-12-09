@@ -1,0 +1,43 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Types.PlcStruct ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="None">
+    <Member Name="TCP Position (X,Y,Z) [m]" Datatype="Array[0..2] of Real" />
+    <Member Name="TCP Position (RX,RY,RZ) [rad]" Datatype="Array[0..2] of Real" />
+    <Member Name="TCP velocity (X,Y,Z) [m/s]" Datatype="Array[0..2] of Real" />
+    <Member Name="TCP velocity (RX,RY,RZ) [rad/s]" Datatype="Array[0..2] of Real" />
+    <Member Name="TCP force (X,Y,Z) [N]" Datatype="Array[0..2] of Real" />
+    <Member Name="TCP torque (X,Y,Z) [Nm]" Datatype="Array[0..2] of Real" />
+    <Member Name="TCP force scalar [N]" Datatype="Real" />
+  </Section>
+</Sections></Interface>
+      <Name>UR_4_T2O_TCP</Name>
+      <Namespace />
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Types.PlcStruct>
+</Document>

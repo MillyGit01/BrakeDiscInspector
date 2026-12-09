@@ -48,4 +48,33 @@ public class MasterLayoutTests
         Assert.NotNull(layout);
         Assert.False(layout!.Analyze.DisableRot);
     }
+
+    [Fact]
+    public void LoadFromFile_NormalizesRecipeLightingAndCameraDefaults()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "bdi-layout-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "legacy.layout.json");
+
+        try
+        {
+            File.WriteAllText(path, "{\"RecipeNumber\":0,\"LightingNumber\":0,\"Cameras\":[]}");
+
+            var layout = MasterLayoutManager.LoadFromFile(path);
+
+            Assert.Equal(1, layout.RecipeNumber);
+            Assert.Equal(1, layout.LightingNumber);
+            Assert.Single(layout.Cameras);
+            Assert.Equal(1, layout.Cameras[0].Index);
+            Assert.Equal("Camera 1", layout.Cameras[0].Alias);
+            Assert.Equal("Disabled", layout.Cameras[0].Provider);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
 }

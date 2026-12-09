@@ -1,0 +1,2 @@
+write_output_boolean_register(3, False)
+write_output_boolean_register(6, True)

@@ -157,7 +157,5 @@ namespace BrakeDiscInspector_GUI_ROI
         public string Home { get; set; } = @"\\wsl$\Ubuntu\home\millylinux\BrakeDiscDefect_BACKEND";
         public string DataDir { get; set; } = @"\\wsl$\Ubuntu\home\millylinux\BrakeDiscDefect_BACKEND\data";
         public string ModelDir { get; set; } = @"\\wsl$\Ubuntu\home\millylinux\BrakeDiscDefect_BACKEND\model";
-        public string PreprocessConfigPath { get; set; } = @"\\wsl$\Ubuntu\home\millylinux\BrakeDiscDefect_BACKEND\preprocessing_config.txt";
-
     }
 }

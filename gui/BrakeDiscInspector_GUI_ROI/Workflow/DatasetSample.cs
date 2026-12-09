@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows.Media.Imaging;
+using BrakeDiscInspector_GUI_ROI;
 
 namespace BrakeDiscInspector_GUI_ROI.Workflow
 {
@@ -95,6 +96,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         public DateTime? timestamp { get; set; }
         public double mm_per_px { get; set; }
         public object? shape_json { get; set; }
+        public RoiModel? roi_model { get; set; }
         public string? created_at_utc { get; set; }
         public string? source_path { get; set; }
     }

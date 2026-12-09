@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace BrakeDiscInspector_GUI_ROI.Helpers
 {
@@ -19,14 +20,58 @@ namespace BrakeDiscInspector_GUI_ROI.Helpers
         public static string GetMasterFolder(string layoutName)
             => Path.Combine(GetLayoutFolder(layoutName), "Master");
 
+        public static string GetCamerasFolder(string layoutName)
+            => Path.Combine(GetLayoutFolder(layoutName), "Cameras");
+
+        public static string GetCameraCaptureFolder(string layoutName, string? serialNumber, string? alias)
+        {
+            var serial = Sanitize(string.IsNullOrWhiteSpace(serialNumber) ? "serial_pending" : serialNumber);
+            var cameraAlias = Sanitize(string.IsNullOrWhiteSpace(alias) ? "Camera" : alias);
+            return Path.Combine(GetCamerasFolder(layoutName), $"{serial}_{cameraAlias}");
+        }
+
         public static string GetObsoleteFolder(string baseFolder)
             => Path.Combine(baseFolder, "obsolete");
 
         public static void EnsureRecipeFolders(string layoutName)
         {
             Directory.CreateDirectory(GetLayoutFolder(layoutName));
-            Directory.CreateDirectory(GetDatasetFolder(layoutName));
             Directory.CreateDirectory(GetMasterFolder(layoutName));
+            Directory.CreateDirectory(GetCamerasFolder(layoutName));
+            PruneEmptyLegacyFolders(layoutName);
+        }
+
+        public static void PruneEmptyLegacyFolders(string layoutName)
+        {
+            DeleteIfEmpty(GetModelFolder(layoutName));
+
+            var datasetFolder = GetDatasetFolder(layoutName);
+            if (Directory.Exists(datasetFolder))
+            {
+                foreach (var dir in Directory.GetDirectories(datasetFolder, "*", SearchOption.AllDirectories)
+                             .OrderByDescending(d => d.Length))
+                {
+                    DeleteIfEmpty(dir);
+                }
+
+                DeleteIfEmpty(datasetFolder);
+            }
+        }
+
+        private static void DeleteIfEmpty(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path)
+                    && !Directory.EnumerateFileSystemEntries(path).Any())
+                {
+                    Directory.Delete(path);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup only. Existing data must never block app startup.
+            }
         }
 
         private static string Sanitize(string? layoutName)

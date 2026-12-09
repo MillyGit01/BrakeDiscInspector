@@ -1,0 +1,67 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Blocks.InstanceDB ID="0">
+    <AttributeList>
+      <InstanceOfName>FB_AutoCam1_360</InstanceOfName>
+      <InstanceOfType>FB</InstanceOfType>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Input">
+    <Member Name="StartCmd" Datatype="Bool" />
+    <Member Name="TriggerAckCambioCam1" Datatype="Bool" />
+    <Member Name="AcquisitionErrorCam1" Datatype="Bool" />
+    <Member Name="GiroEnMarcha" Datatype="Bool" />
+  </Section>
+  <Section Name="Output">
+    <Member Name="Active" Datatype="Bool" />
+    <Member Name="Error" Datatype="Bool" />
+    <Member Name="FinishedOK" Datatype="Bool" />
+    <Member Name="Step" Datatype="USInt" />
+    <Member Name="ShotIndex" Datatype="USInt" />
+    <Member Name="PulseTrigger1" Datatype="Bool" />
+    <Member Name="CmdGiro" Datatype="Bool" />
+    <Member Name="CmdAngle" Datatype="UDInt" />
+    <Member Name="CmdSpeed" Datatype="UInt" />
+  </Section>
+  <Section Name="InOut" />
+  <Section Name="Static">
+    <Member Name="StartMem" Datatype="Bool" />
+    <Member Name="MoveSeen" Datatype="Bool" />
+    <Member Name="TonAck" Datatype="TON_TIME" Version="1.0" />
+    <Member Name="TonMove" Datatype="TON_TIME" Version="1.0" />
+    <Member Name="TonSettling" Datatype="TON_TIME" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+  </Section>
+</Sections></Interface>
+      <Name>FB_AutoCam1_360_DB</Name>
+      <Namespace />
+      <Number>7</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Blocks.InstanceDB>
+</Document>

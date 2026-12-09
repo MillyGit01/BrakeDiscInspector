@@ -8,12 +8,18 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             string provider,
             string source,
             string outputDirectory,
-            int timeoutMs = 5000)
+            int timeoutMs = 5000,
+            string alias = "",
+            string serialNumber = "",
+            int index = 1)
         {
             Provider = string.IsNullOrWhiteSpace(provider) ? CameraProviders.Disabled : provider.Trim();
             Source = source?.Trim() ?? string.Empty;
             OutputDirectory = outputDirectory?.Trim() ?? string.Empty;
             TimeoutMs = timeoutMs > 0 ? timeoutMs : 5000;
+            Index = Math.Max(1, Math.Min(4, index));
+            Alias = string.IsNullOrWhiteSpace(alias) ? $"Camera {Index}" : alias.Trim();
+            SerialNumber = serialNumber?.Trim() ?? string.Empty;
         }
 
         public string Provider { get; }
@@ -23,6 +29,44 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         public string OutputDirectory { get; }
 
         public int TimeoutMs { get; }
+
+        public string Alias { get; }
+
+        public string SerialNumber { get; }
+
+        public int Index { get; }
+
+        public string ResolveCaptureDirectory(string? deviceSerial = null)
+        {
+            var root = OutputDirectory;
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                root = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "BrakeDiscInspector",
+                    "captures");
+            }
+
+            var serial = !string.IsNullOrWhiteSpace(deviceSerial)
+                ? deviceSerial
+                : !string.IsNullOrWhiteSpace(SerialNumber)
+                    ? SerialNumber
+                    : $"camera-{Index}";
+
+            var alias = string.IsNullOrWhiteSpace(Alias) ? $"Camera {Index}" : Alias;
+            return System.IO.Path.Combine(root, $"{SanitizePathComponent(serial)}_{SanitizePathComponent(alias)}");
+        }
+
+        private static string SanitizePathComponent(string value)
+        {
+            var invalid = System.IO.Path.GetInvalidFileNameChars();
+            foreach (var c in invalid)
+            {
+                value = value.Replace(c, '_');
+            }
+
+            return string.IsNullOrWhiteSpace(value) ? "camera" : value.Trim();
+        }
     }
 
     public sealed class CameraFrame

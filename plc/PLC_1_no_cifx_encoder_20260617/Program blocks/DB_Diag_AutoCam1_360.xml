@@ -1,0 +1,198 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Blocks.GlobalDB ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Static">
+    <Member Name="StartCmd" Datatype="Bool" />
+    <Member Name="AckCambioCam1" Datatype="Bool" />
+    <Member Name="TriggerAckCam1" Datatype="Bool" />
+    <Member Name="AcquisitionErrorCam1" Datatype="Bool" />
+    <Member Name="Active" Datatype="Bool" />
+    <Member Name="Error" Datatype="Bool" />
+    <Member Name="FinishedOK" Datatype="Bool" />
+    <Member Name="Step" Datatype="USInt" />
+    <Member Name="ShotIndex" Datatype="USInt" />
+    <Member Name="PulseTrigger1" Datatype="Bool" />
+    <Member Name="CmdGiro" Datatype="Bool" />
+    <Member Name="GiroEnMarcha" Datatype="Bool" />
+    <Member Name="Marcha" Datatype="Bool" />
+    <Member Name="SinEncoder" Datatype="Bool" />
+    <Member Name="VelocidadPantalla" Datatype="UInt" />
+    <Member Name="VelocidadConsigna" Datatype="UInt" />
+    <Member Name="AnguloObjetivo" Datatype="UDInt" />
+    <Member Name="TiempoGiroQ" Datatype="Bool" />
+    <Member Name="TiempoGiroPT_ms" Datatype="DInt" />
+    <Member Name="PosicionActual" Datatype="Real" />
+    <Member Name="PcGiroCommand" Datatype="Bool" />
+    <Member Name="ManualSpeedDefault" Datatype="UInt" />
+    <Member Name="ManualSpeedFallbackActive" Datatype="Bool" />
+    <Member Name="RotateNoSpeed" Datatype="Bool" />
+    <Member Name="CntPcGiroRise" Datatype="UDInt" />
+    <Member Name="CntPcGiroFall" Datatype="UDInt" />
+    <Member Name="CntManualSpeedFallbackRise" Datatype="UDInt" />
+    <Member Name="PrevPcGiroCommand" Datatype="Bool" />
+    <Member Name="PrevManualSpeedFallbackActive" Datatype="Bool" />
+    <Member Name="ManualTestEnable" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="ManualTestRun" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="ManualTestSpeedByte" Datatype="Byte">
+      <StartValue>100</StartValue>
+    </Member>
+    <Member Name="ManualTestDefaultSpeed" Datatype="UInt">
+      <StartValue>100</StartValue>
+    </Member>
+    <Member Name="ManualTestAngleDeg" Datatype="UDInt">
+      <StartValue>90</StartValue>
+    </Member>
+    <Member Name="ManualTestForceSinEncoder" Datatype="Bool">
+      <StartValue>TRUE</StartValue>
+    </Member>
+    <Member Name="ManualTestResetFaults" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="ManualTestApplied" Datatype="Bool" />
+    <Member Name="ManualTestEffectiveRun" Datatype="Bool" />
+    <Member Name="ManualTestEffectiveSpeedByte" Datatype="Byte" />
+    <Member Name="ManualTestEffectiveDefaultSpeed" Datatype="UInt" />
+    <Member Name="ManualTestEffectiveAngleDeg" Datatype="UDInt" />
+    <Member Name="ManualTestLastControlWord" Datatype="Int" />
+    <Member Name="ManualTestLastSpeedSetpoint" Datatype="Int" />
+    <Member Name="ManualTestLastStatusWord" Datatype="Int" />
+    <Member Name="ManualTestLastActualSpeed" Datatype="Int" />
+    <Member Name="ManualTestLastMarcha" Datatype="Bool" />
+    <Member Name="ManualTestLastVelocidadConsigna" Datatype="UInt" />
+    <Member Name="ManualTestLastErrorVariador" Datatype="Bool" />
+    <Member Name="ManualTestLastWarningVariador" Datatype="Bool" />
+    <Member Name="ManualTestApplyCounter" Datatype="UDInt" />
+    <Member Name="ManualTestRunRiseCounter" Datatype="UDInt" />
+    <Member Name="ManualTestRunFallCounter" Datatype="UDInt" />
+    <Member Name="ManualTestPrevRun" Datatype="Bool" />
+    <Member Name="ManualTestDiagCode" Datatype="UInt" />
+    <Member Name="Cnt_StartCmdRise" Datatype="UDInt" />
+    <Member Name="Cnt_AckCambioCam1" Datatype="UDInt" />
+    <Member Name="Cnt_PulseTrigger1" Datatype="UDInt" />
+    <Member Name="Cnt_CmdGiroRise" Datatype="UDInt" />
+    <Member Name="Cnt_CmdGiroFall" Datatype="UDInt" />
+    <Member Name="Cnt_MarchaRise" Datatype="UDInt" />
+    <Member Name="Cnt_MarchaFall" Datatype="UDInt" />
+    <Member Name="Cnt_ErrorRise" Datatype="UDInt" />
+    <Member Name="Cnt_FinishedOKRise" Datatype="UDInt" />
+    <Member Name="Cnt_StepChange" Datatype="UDInt" />
+    <Member Name="EventSeq" Datatype="UDInt" />
+    <Member Name="LastEventCode" Datatype="UInt" />
+    <Member Name="LastStep" Datatype="USInt" />
+    <Member Name="Prev_StartCmd" Datatype="Bool" />
+    <Member Name="Prev_AckCambioCam1" Datatype="Bool" />
+    <Member Name="Prev_PulseTrigger1" Datatype="Bool" />
+    <Member Name="Prev_CmdGiro" Datatype="Bool" />
+    <Member Name="Prev_Marcha" Datatype="Bool" />
+    <Member Name="Prev_Error" Datatype="Bool" />
+    <Member Name="Prev_FinishedOK" Datatype="Bool" />
+    <Member Name="Prev_Step" Datatype="USInt" />
+    <Member Name="ControlWord" Datatype="Word" />
+    <Member Name="StatusWord" Datatype="Word" />
+    <Member Name="SpeedSetpointWord" Datatype="Word" />
+    <Member Name="VelocidadAlcanzada" Datatype="Bool" />
+    <Member Name="ErrorVariador" Datatype="Bool" />
+    <Member Name="WarningVariador" Datatype="Bool" />
+    <Member Name="Cnt_ControlWordChange" Datatype="UDInt" />
+    <Member Name="Cnt_SpeedSetpointChange" Datatype="UDInt" />
+    <Member Name="Cnt_StatusWordChange" Datatype="UDInt" />
+    <Member Name="Prev_ControlWord" Datatype="UDInt" />
+    <Member Name="Prev_SpeedSetpointWord" Datatype="UDInt" />
+    <Member Name="Prev_StatusWord" Datatype="UDInt" />
+    <Member Name="LastControlWord" Datatype="UDInt" />
+    <Member Name="LastSpeedSetpointWord" Datatype="UDInt" />
+    <Member Name="LastStatusWord" Datatype="UDInt" />
+    <Member Name="InspectionCompleteCam1" Datatype="Bool" />
+    <Member Name="MarchaFoto1" Datatype="Bool" />
+    <Member Name="MemInspectionCompleteCam1_Anterior" Datatype="Bool" />
+    <Member Name="TriggerAckCam1Rise" Datatype="Bool" />
+    <Member Name="TriggerAckCam1Fall" Datatype="Bool" />
+    <Member Name="CntInspectionCompleteRise" Datatype="UDInt" />
+    <Member Name="CntInspectionCompleteFall" Datatype="UDInt" />
+    <Member Name="CntMarchaFoto1Rise" Datatype="UDInt" />
+    <Member Name="CntMarchaFoto1Fall" Datatype="UDInt" />
+    <Member Name="CntTriggerAckCam1Rise" Datatype="UDInt" />
+    <Member Name="CntTriggerAckCam1Fall" Datatype="UDInt" />
+    <Member Name="PrevInspectionCompleteCam1" Datatype="Bool" />
+    <Member Name="PrevMarchaFoto1" Datatype="Bool" />
+    <Member Name="PrevTriggerAckCam1Rise" Datatype="Bool" />
+    <Member Name="PrevTriggerAckCam1Fall" Datatype="Bool" />
+    <Member Name="TriggerCam1Out" Datatype="Bool" />
+    <Member Name="InspectionCompleteRawCam1" Datatype="Bool" />
+    <Member Name="InspectionCompleteAtShotStart" Datatype="Bool" />
+    <Member Name="AckCambioCam1Expr" Datatype="Bool" />
+    <Member Name="AckCambioCam1ToFB" Datatype="Bool" />
+    <Member Name="CntTriggerCam1Rise" Datatype="UDInt" />
+    <Member Name="CntTriggerCam1Fall" Datatype="UDInt" />
+    <Member Name="CntInspectionRawRise" Datatype="UDInt" />
+    <Member Name="CntInspectionRawFall" Datatype="UDInt" />
+    <Member Name="CntAckExprRise" Datatype="UDInt" />
+    <Member Name="CntAckCambioRise" Datatype="UDInt" />
+    <Member Name="CntAckCambioFall" Datatype="UDInt" />
+    <Member Name="CntStep20Cycles" Datatype="UDInt" />
+    <Member Name="CntStep20WithInspectionChange" Datatype="UDInt" />
+    <Member Name="CntStep20WithoutAck" Datatype="UDInt" />
+    <Member Name="LastDiagCode" Datatype="UInt" />
+    <Member Name="LastShotIndexDiag" Datatype="USInt" />
+    <Member Name="LastStepDiag" Datatype="USInt" />
+    <Member Name="PrevTriggerCam1Out" Datatype="Bool" />
+    <Member Name="PrevInspectionCompleteRawCam1" Datatype="Bool" />
+    <Member Name="PrevAckCambioCam1" Datatype="Bool" />
+    <Member Name="PrevAckCambioCam1Expr" Datatype="Bool" />
+    <Member Name="PrevStep20" Datatype="Bool" />
+    <Member Name="MarchaFoto2" Datatype="Bool" />
+    <Member Name="AckCambioCam2" Datatype="Bool" />
+    <Member Name="InspectionCompleteCam2" Datatype="Bool" />
+    <Member Name="StartCmdAutoCam1FB" Datatype="Bool" />
+    <Member Name="TriggerCam2Out" Datatype="Bool" />
+    <Member Name="CntMarchaFoto2Rise" Datatype="UDInt" />
+    <Member Name="CntAckCambioCam2Rise" Datatype="UDInt" />
+    <Member Name="CntInspectionCompleteCam2Rise" Datatype="UDInt" />
+    <Member Name="CntInspectionCompleteCam2Fall" Datatype="UDInt" />
+    <Member Name="CntStartCmdAutoCam1FBRise" Datatype="UDInt" />
+    <Member Name="PrevMarchaFoto2" Datatype="Bool" />
+    <Member Name="PrevAckCambioCam2" Datatype="Bool" />
+    <Member Name="PrevInspectionCompleteCam2" Datatype="Bool" />
+    <Member Name="PrevStartCmdAutoCam1FB" Datatype="Bool" />
+    <Member Name="PrevTriggerCam2Out" Datatype="Bool" />
+    <Member Name="CntTriggerCam2Rise" Datatype="UDInt" />
+    <Member Name="CntTriggerCam2Fall" Datatype="UDInt" />
+  </Section>
+</Sections></Interface>
+      <MemoryLayout>Standard</MemoryLayout>
+      <Name>DB_Diag_AutoCam1_360</Name>
+      <Namespace />
+      <Number>8</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Blocks.GlobalDB>
+</Document>

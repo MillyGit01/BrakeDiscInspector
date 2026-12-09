@@ -1,0 +1,248 @@
+FUNCTION "FC_CellCycle" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+
+BEGIN
+    // Cell cycle sequencer. Robot handshakes are kept in DB_CellCycle
+    // so they can be mapped later to the UR PROFINET interface.
+    "DB_CellCycle".VisionActive := "FB_AutoCam1_360_DB".Active;
+    "DB_CellCycle".VisionFinishedOK := "FB_AutoCam1_360_DB".FinishedOK;
+    "DB_CellCycle".VisionError := "FB_AutoCam1_360_DB".Error;
+    "DB_CellCycle".VisionStep := "FB_AutoCam1_360_DB".Step;
+    "DB_CellCycle".VisionShotIndex := "FB_AutoCam1_360_DB".ShotIndex;
+    "DB_CellCycle".EncoderDeg := "DB_Movimiento_Giro".Posición_Actual;
+
+    "DB_CellCycle".T_Grip(
+        IN := "DB_CellCycle".Active
+              AND (("DB_CellCycle".State = UINT#30)
+                   OR ("DB_CellCycle".State = UINT#110)),
+        PT := "DB_CellCycle".GripTime);
+
+    "DB_CellCycle".T_Release(
+        IN := "DB_CellCycle".Active
+              AND (("DB_CellCycle".State = UINT#60)
+                   OR ("DB_CellCycle".State = UINT#130)),
+        PT := "DB_CellCycle".ReleaseTime);
+
+    "DB_CellCycle".T_RobotMove(
+        IN := "DB_CellCycle".Active
+              AND (("DB_CellCycle".State = UINT#10)
+                   OR ("DB_CellCycle".State = UINT#40)
+                   OR ("DB_CellCycle".State = UINT#70)
+                   OR ("DB_CellCycle".State = UINT#100)
+                   OR ("DB_CellCycle".State = UINT#120)),
+        PT := "DB_CellCycle".RobotMoveTimeout);
+
+    "DB_CellCycle".T_Vision(
+        IN := "DB_CellCycle".Active AND ("DB_CellCycle".State = UINT#90),
+        PT := "DB_CellCycle".VisionTimeout);
+
+    "DB_CellCycle".T_SimRobot(
+        IN := "DB_CellCycle".Active
+              AND "DB_CellCycle".SimulateRobot
+              AND (("DB_CellCycle".State = UINT#10)
+                   OR ("DB_CellCycle".State = UINT#40)
+                   OR ("DB_CellCycle".State = UINT#70)
+                   OR ("DB_CellCycle".State = UINT#100)
+                   OR ("DB_CellCycle".State = UINT#120)),
+        PT := "DB_CellCycle".SimRobotDelay);
+
+    IF "DB_CellCycle".State <> "DB_CellCycle".LastState THEN
+        "DB_CellCycle".StateChangeCounter := "DB_CellCycle".StateChangeCounter + UDINT#1;
+        "DB_CellCycle".LastState := "DB_CellCycle".State;
+    END_IF;
+
+    "DB_CellCycle".RobotCmdGoPickup := FALSE;
+    "DB_CellCycle".RobotCmdGoTable := FALSE;
+    "DB_CellCycle".RobotCmdClearTable := FALSE;
+    "DB_CellCycle".RobotCmdGoTablePick := FALSE;
+    "DB_CellCycle".RobotCmdGoReturn := FALSE;
+    "DB_CellCycle".GripperReleaseCmd := FALSE;
+    "DB_CellCycle".AutoCamStartPulse := FALSE;
+
+    IF "DB_CellCycle".ResetCycle THEN
+        "DB_CellCycle".Active := FALSE;
+        "DB_CellCycle".Done := FALSE;
+        "DB_CellCycle".Error := FALSE;
+        "DB_CellCycle".ErrorCode := UINT#0;
+        "DB_CellCycle".State := UINT#0;
+        "DB_CellCycle".AutoCamWasActive := FALSE;
+        "PC_PLC".RESERVA2 := FALSE;
+    END_IF;
+
+    IF "DB_CellCycle".StopCycle THEN
+        "DB_CellCycle".Active := FALSE;
+        "DB_CellCycle".Done := FALSE;
+        "DB_CellCycle".State := UINT#0;
+        "DB_CellCycle".AutoCamWasActive := FALSE;
+        "PC_PLC".RESERVA2 := FALSE;
+    END_IF;
+
+    IF "DB_CellCycle".RobotFault AND "DB_CellCycle".Active THEN
+        "DB_CellCycle".Active := FALSE;
+        "DB_CellCycle".Done := FALSE;
+        "DB_CellCycle".Error := TRUE;
+        "DB_CellCycle".ErrorCode := UINT#10;
+        "DB_CellCycle".State := UINT#900;
+        "DB_CellCycle".AutoCamWasActive := FALSE;
+        "PC_PLC".RESERVA2 := FALSE;
+    END_IF;
+
+    IF "DB_CellCycle".StartCycle
+       AND NOT "DB_CellCycle".PrevStartCycle
+       AND NOT "DB_CellCycle".Active
+       AND NOT "DB_CellCycle".StopCycle
+       AND NOT "DB_CellCycle".ResetCycle THEN
+        "DB_CellCycle".Active := TRUE;
+        "DB_CellCycle".Done := FALSE;
+        "DB_CellCycle".Error := FALSE;
+        "DB_CellCycle".ErrorCode := UINT#0;
+        "DB_CellCycle".State := UINT#10;
+        "DB_CellCycle".CycleCounter := "DB_CellCycle".CycleCounter + UDINT#1;
+        "DB_CellCycle".AutoCamWasActive := FALSE;
+    END_IF;
+
+    IF "DB_CellCycle".Active THEN
+        CASE "DB_CellCycle".State OF
+
+            UINT#10:
+                // Move to pickup with the ROHM gripper released/closed for insertion.
+                "DB_CellCycle".RobotCmdGoPickup := TRUE;
+                "DB_CellCycle".GripperReleaseCmd := TRUE;
+                IF "DB_CellCycle".RobotAtPickup OR "DB_CellCycle".T_SimRobot.Q THEN
+                    "DB_CellCycle".State := UINT#30;
+                ELSIF "DB_CellCycle".T_RobotMove.Q THEN
+                    "DB_CellCycle".Error := TRUE;
+                    "DB_CellCycle".ErrorCode := UINT#110;
+                    "DB_CellCycle".Active := FALSE;
+                    "DB_CellCycle".State := UINT#900;
+                END_IF;
+
+            UINT#30:
+                // Grip by spring: air off.
+                "DB_CellCycle".GripperReleaseCmd := FALSE;
+                IF "DB_CellCycle".T_Grip.Q THEN
+                    "DB_CellCycle".State := UINT#40;
+                END_IF;
+
+            UINT#40:
+                "DB_CellCycle".RobotCmdGoTable := TRUE;
+                "DB_CellCycle".GripperReleaseCmd := FALSE;
+                IF "DB_CellCycle".RobotAtTable OR "DB_CellCycle".T_SimRobot.Q THEN
+                    "DB_CellCycle".State := UINT#60;
+                ELSIF "DB_CellCycle".T_RobotMove.Q THEN
+                    "DB_CellCycle".Error := TRUE;
+                    "DB_CellCycle".ErrorCode := UINT#140;
+                    "DB_CellCycle".Active := FALSE;
+                    "DB_CellCycle".State := UINT#900;
+                END_IF;
+
+            UINT#60:
+                // Release part on the table: air on closes/retracts the internal gripper.
+                "DB_CellCycle".GripperReleaseCmd := TRUE;
+                IF "DB_CellCycle".T_Release.Q THEN
+                    "DB_CellCycle".State := UINT#70;
+                END_IF;
+
+            UINT#70:
+                "DB_CellCycle".RobotCmdClearTable := TRUE;
+                "DB_CellCycle".GripperReleaseCmd := TRUE;
+                IF "DB_CellCycle".RobotClearTable OR "DB_CellCycle".T_SimRobot.Q THEN
+                    "DB_CellCycle".State := UINT#80;
+                ELSIF "DB_CellCycle".T_RobotMove.Q THEN
+                    "DB_CellCycle".Error := TRUE;
+                    "DB_CellCycle".ErrorCode := UINT#170;
+                    "DB_CellCycle".Active := FALSE;
+                    "DB_CellCycle".State := UINT#900;
+                END_IF;
+
+            UINT#80:
+                // Pulse AutoCam1 360 start. 02_Activaciones consumes PC_PLC.RESERVA2.
+                "DB_CellCycle".GripperReleaseCmd := TRUE;
+                "DB_CellCycle".AutoCamStartPulse := TRUE;
+                "DB_CellCycle".AutoCamWasActive := FALSE;
+                "PC_PLC".RESERVA2 := TRUE;
+                "DB_CellCycle".State := UINT#90;
+
+            UINT#90:
+                "DB_CellCycle".GripperReleaseCmd := TRUE;
+                "PC_PLC".RESERVA2 := FALSE;
+                IF "FB_AutoCam1_360_DB".Active THEN
+                    "DB_CellCycle".AutoCamWasActive := TRUE;
+                END_IF;
+
+                IF "FB_AutoCam1_360_DB".FinishedOK
+                   OR ("DB_CellCycle".AutoCamWasActive
+                       AND NOT "FB_AutoCam1_360_DB".Active
+                       AND NOT "FB_AutoCam1_360_DB".Error) THEN
+                    "DB_CellCycle".AutoCamWasActive := FALSE;
+                    "DB_CellCycle".State := UINT#100;
+                ELSIF "FB_AutoCam1_360_DB".Error THEN
+                    "DB_CellCycle".Error := TRUE;
+                    "DB_CellCycle".ErrorCode := UINT#290;
+                    "DB_CellCycle".Active := FALSE;
+                    "DB_CellCycle".State := UINT#900;
+                    "DB_CellCycle".AutoCamWasActive := FALSE;
+                ELSIF "DB_CellCycle".T_Vision.Q THEN
+                    "DB_CellCycle".Error := TRUE;
+                    "DB_CellCycle".ErrorCode := UINT#291;
+                    "DB_CellCycle".Active := FALSE;
+                    "DB_CellCycle".State := UINT#900;
+                    "DB_CellCycle".AutoCamWasActive := FALSE;
+                END_IF;
+
+            UINT#100:
+                "DB_CellCycle".RobotCmdGoTablePick := TRUE;
+                "DB_CellCycle".GripperReleaseCmd := TRUE;
+                IF "DB_CellCycle".RobotAtTablePick OR "DB_CellCycle".T_SimRobot.Q THEN
+                    "DB_CellCycle".State := UINT#110;
+                ELSIF "DB_CellCycle".T_RobotMove.Q THEN
+                    "DB_CellCycle".Error := TRUE;
+                    "DB_CellCycle".ErrorCode := UINT#200;
+                    "DB_CellCycle".Active := FALSE;
+                    "DB_CellCycle".State := UINT#900;
+                END_IF;
+
+            UINT#110:
+                "DB_CellCycle".GripperReleaseCmd := FALSE;
+                IF "DB_CellCycle".T_Grip.Q THEN
+                    "DB_CellCycle".State := UINT#120;
+                END_IF;
+
+            UINT#120:
+                "DB_CellCycle".RobotCmdGoReturn := TRUE;
+                "DB_CellCycle".GripperReleaseCmd := FALSE;
+                IF "DB_CellCycle".RobotAtReturn OR "DB_CellCycle".T_SimRobot.Q THEN
+                    "DB_CellCycle".State := UINT#130;
+                ELSIF "DB_CellCycle".T_RobotMove.Q THEN
+                    "DB_CellCycle".Error := TRUE;
+                    "DB_CellCycle".ErrorCode := UINT#220;
+                    "DB_CellCycle".Active := FALSE;
+                    "DB_CellCycle".State := UINT#900;
+                END_IF;
+
+            UINT#130:
+                "DB_CellCycle".GripperReleaseCmd := TRUE;
+                IF "DB_CellCycle".T_Release.Q THEN
+                    "DB_CellCycle".Active := FALSE;
+                    "DB_CellCycle".Done := TRUE;
+                    "DB_CellCycle".State := UINT#140;
+                END_IF;
+
+            ELSE
+                ;
+        END_CASE;
+    ELSE
+        IF "DB_CellCycle".Done AND "DB_CellCycle".HoldReleaseAtDone THEN
+            "DB_CellCycle".GripperReleaseCmd := TRUE;
+        END_IF;
+    END_IF;
+
+    IF "DB_CellCycle".EnableGripperOutput
+       AND ("DB_CellCycle".Active OR "DB_CellCycle".Done OR "DB_CellCycle".Error) THEN
+        "EV_pinza_abrir" := "DB_CellCycle".GripperReleaseCmd;
+    END_IF;
+
+    "DB_CellCycle".GripperReleaseOutput := "EV_pinza_abrir";
+    "DB_CellCycle".PrevStartCycle := "DB_CellCycle".StartCycle;
+END_FUNCTION

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -36,6 +38,11 @@ namespace BrakeDiscInspector_GUI_ROI
         public RoiModel? Inspection3 { get; set; }
         public RoiModel? Inspection4 { get; set; }
 
+        public int RecipeNumber { get; set; } = 1;
+        public int LightingNumber { get; set; } = 1;
+        public string SamplesFolder { get; set; } = string.Empty;
+        public ObservableCollection<LayoutCameraConfig> Cameras { get; set; } = new();
+
         public AnalyzeOptions Analyze { get; set; } = new();
         public UiOptions Ui { get; set; } = new();
         public Dictionary<string, List<RoiModel>> InspectionBaselinesByImage { get; set; }
@@ -59,6 +66,9 @@ namespace BrakeDiscInspector_GUI_ROI
                 Inspection2 = Inspection2?.Clone(),
                 Inspection3 = Inspection3?.Clone(),
                 Inspection4 = Inspection4?.Clone(),
+                RecipeNumber = RecipeNumber > 0 ? RecipeNumber : 1,
+                LightingNumber = LightingNumber > 0 ? LightingNumber : 1,
+                SamplesFolder = SamplesFolder ?? string.Empty,
                 Analyze = new AnalyzeOptions
                 {
                     PosTolPx = Analyze?.PosTolPx ?? new AnalyzeOptions().PosTolPx,
@@ -92,6 +102,15 @@ namespace BrakeDiscInspector_GUI_ROI
                 }
             }
 
+            clone.Cameras = new ObservableCollection<LayoutCameraConfig>();
+            foreach (var camera in Cameras ?? Enumerable.Empty<LayoutCameraConfig>())
+            {
+                if (camera != null)
+                {
+                    clone.Cameras.Add(camera.Clone());
+                }
+            }
+
             clone.InspectionRois = new ObservableCollection<InspectionRoiConfig>();
             foreach (var cfg in InspectionRois ?? Enumerable.Empty<InspectionRoiConfig>())
             {
@@ -105,6 +124,131 @@ namespace BrakeDiscInspector_GUI_ROI
 
             return clone;
         }
+    }
+
+    public sealed class LayoutCameraConfig : INotifyPropertyChanged
+    {
+        private int _index = 1;
+        private string _alias = "Camera 1";
+        private string _serialNumber = string.Empty;
+        private string _provider = "Disabled";
+        private string _source = string.Empty;
+        private bool _enabled = true;
+
+        public int Index
+        {
+            get => _index;
+            set
+            {
+                var normalized = Math.Max(1, Math.Min(4, value));
+                if (_index != normalized)
+                {
+                    _index = normalized;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(DisplayName));
+                }
+            }
+        }
+
+        public string Alias
+        {
+            get => _alias;
+            set
+            {
+                var normalized = string.IsNullOrWhiteSpace(value) ? $"Camera {Index}" : value.Trim();
+                if (_alias != normalized)
+                {
+                    _alias = normalized;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(DisplayName));
+                }
+            }
+        }
+
+        public string SerialNumber
+        {
+            get => _serialNumber;
+            set
+            {
+                var normalized = value?.Trim() ?? string.Empty;
+                if (_serialNumber != normalized)
+                {
+                    _serialNumber = normalized;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(DisplayName));
+                }
+            }
+        }
+
+        public string Provider
+        {
+            get => _provider;
+            set
+            {
+                var normalized = string.IsNullOrWhiteSpace(value) ? "Disabled" : value.Trim();
+                if (_provider != normalized)
+                {
+                    _provider = normalized;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(DisplayName));
+                }
+            }
+        }
+
+        public string Source
+        {
+            get => _source;
+            set
+            {
+                var normalized = value?.Trim() ?? string.Empty;
+                if (_source != normalized)
+                {
+                    _source = normalized;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool Enabled
+        {
+            get => _enabled;
+            set
+            {
+                if (_enabled != value)
+                {
+                    _enabled = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(DisplayName));
+                }
+            }
+        }
+
+        [JsonIgnore]
+        public string DisplayName
+        {
+            get
+            {
+                var alias = string.IsNullOrWhiteSpace(Alias) ? $"Camera {Index}" : Alias;
+                var serial = string.IsNullOrWhiteSpace(SerialNumber) ? "serial pending" : SerialNumber;
+                return $"Cam {Index}: {alias} ({serial})";
+            }
+        }
+
+        public LayoutCameraConfig Clone()
+            => new()
+            {
+                Index = Index,
+                Alias = Alias,
+                SerialNumber = SerialNumber,
+                Provider = Provider,
+                Source = Source,
+                Enabled = Enabled
+            };
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+            => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
     public sealed class AnalyzeOptions
@@ -168,6 +312,7 @@ namespace BrakeDiscInspector_GUI_ROI
             {
                 var raw = File.ReadAllText(filePath, Encoding.UTF8);
                 var hasLegacyFitOk = raw.Contains("\"HasFitOk\"", StringComparison.Ordinal);
+                var hasSamplesFolder = raw.Contains("\"SamplesFolder\"", StringComparison.Ordinal);
                 var json = (raw ?? string.Empty)
                     .Replace("\0", string.Empty)
                     .TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
@@ -188,14 +333,14 @@ namespace BrakeDiscInspector_GUI_ROI
                 EnsureOptionDefaults(layout);
                 TraceInspectionRois("load", layout);
 
-                if (hasLegacyFitOk)
+                if (hasLegacyFitOk || !hasSamplesFolder)
                 {
                     SanitizeForSave(layout);
                     try
                     {
                         var migratedJson = JsonSerializer.Serialize(layout, s_opts);
                         File.WriteAllText(filePath, migratedJson, Encoding.UTF8);
-                        Debug.WriteLine($"[layout:migrate] removed legacy HasFitOk from {filePath}");
+                        Debug.WriteLine($"[layout:migrate] updated layout metadata for {filePath}");
                     }
                     catch (Exception ex)
                     {
@@ -522,6 +667,10 @@ namespace BrakeDiscInspector_GUI_ROI
         {
             layout.Analyze ??= new AnalyzeOptions();
             layout.Ui ??= new UiOptions();
+            layout.RecipeNumber = Math.Max(1, layout.RecipeNumber);
+            layout.LightingNumber = Math.Max(1, layout.LightingNumber);
+            layout.SamplesFolder ??= string.Empty;
+            NormalizeLayoutCameras(layout);
 
             if (layout.InspectionBaselinesByImage == null)
             {
@@ -534,8 +683,53 @@ namespace BrakeDiscInspector_GUI_ROI
         }
 
         // ====== Sanitización previa al guardado ======
+        public static void NormalizeLayoutCameras(MasterLayout layout)
+        {
+            layout.Cameras ??= new ObservableCollection<LayoutCameraConfig>();
+
+            var normalized = layout.Cameras
+                .Where(c => c != null)
+                .GroupBy(c => c.Index is >= 1 and <= 4 ? c.Index : 1)
+                .OrderBy(g => g.Key)
+                .Take(4)
+                .Select(g => g.Last())
+                .ToList();
+
+            if (normalized.Count == 0)
+            {
+                normalized.Add(new LayoutCameraConfig
+                {
+                    Index = 1,
+                    Alias = "Camera 1",
+                    Provider = "Disabled",
+                    Enabled = true
+                });
+            }
+
+            layout.Cameras.Clear();
+            var nextIndex = 1;
+            foreach (var camera in normalized.Take(4))
+            {
+                camera.Index = nextIndex;
+                if (string.IsNullOrWhiteSpace(camera.Alias))
+                {
+                    camera.Alias = $"Camera {nextIndex}";
+                }
+
+                if (string.IsNullOrWhiteSpace(camera.Provider))
+                {
+                    camera.Provider = "Disabled";
+                }
+
+                layout.Cameras.Add(camera);
+                nextIndex++;
+            }
+        }
+
         private static void SanitizeForSave(MasterLayout layout)
         {
+            EnsureOptionDefaults(layout);
+
             // 1) Nunca persistir 'Inspection' global: sólo por slots.
             if (layout.Inspection != null)
             {
@@ -681,9 +875,6 @@ namespace BrakeDiscInspector_GUI_ROI
                 return;
             }
 
-            var layoutName = ExtractLayoutNameFromRecipeRoot(recipeRoot);
-            var datasetRoot = RecipePathHelper.GetDatasetFolder(layoutName);
-
             foreach (var roi in layout.InspectionRois)
             {
                 if (roi == null)
@@ -705,16 +896,12 @@ namespace BrakeDiscInspector_GUI_ROI
                 }
 
                 var roiIdentifier = string.IsNullOrWhiteSpace(roiId) ? roi.Id ?? string.Empty : roiId;
-                var folder = $"Inspection_{idx}";
-                var expected = Path.Combine(datasetRoot, folder);
                 var oldPath = roi.DatasetPath;
-                if (!string.Equals(oldPath, expected, StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrWhiteSpace(oldPath))
                 {
-                    roi.DatasetPath = expected;
-                    GuiLog.Info($"NormalizeLayoutPathsForRecipe: Realigned inspection dataset path roi='{roiIdentifier}' old='{oldPath ?? string.Empty}' new='{roi.DatasetPath ?? string.Empty}'");
+                    roi.DatasetPath = string.Empty;
+                    GuiLog.Info($"NormalizeLayoutPathsForRecipe: cleared legacy GUI dataset path roi='{roiIdentifier}' old='{oldPath}' layout='{layoutFilePath ?? "<null>"}'");
                 }
-
-                EnsureDatasetSubfolders(expected, roiIdentifier, layoutFilePath);
             }
         }
 

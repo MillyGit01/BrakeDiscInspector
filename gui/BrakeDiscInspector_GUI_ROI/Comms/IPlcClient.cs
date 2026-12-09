@@ -55,6 +55,14 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
         Task<IDictionary<PlcSignalId, bool>> ReadAsync(CancellationToken ct = default);
 
+        Task<PlcTurningDiagnosticsSnapshot?> ReadTurningDiagnosticsAsync(CancellationToken ct = default);
+
+        Task<PlcCellCycleDiagnosticsSnapshot?> ReadCellCycleDiagnosticsAsync(CancellationToken ct = default);
+
         Task WriteOutputsAsync(IDictionary<PlcSignalId, bool> outputs, CancellationToken ct = default);
+
+        Task WriteTurningTableAsync(ushort speed, uint angleDeg, CancellationToken ct = default);
+
+        Task WriteTurningPartSelectionAsync(ushort partNumber, CancellationToken ct = default);
     }
 }

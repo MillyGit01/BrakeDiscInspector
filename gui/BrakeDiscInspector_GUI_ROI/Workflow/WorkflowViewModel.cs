@@ -178,6 +178,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         private readonly Func<RoiRole, Task<bool>>? _toggleEditSaveMasterRoiAsync;
         private readonly Func<RoiRole, Task>? _removeMasterRoiAsync;
         private readonly Func<bool>? _canEditMasterRoi;
+        private readonly Func<InspectionRoiConfig, RoiModel, CancellationToken, Task>? _importInspectionRoiFromDatasetAsync;
 
         private ObservableCollection<InspectionRoiConfig>? _inspectionRois;
         private RoiModel? _inspection1;
@@ -299,13 +300,16 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         private WriteableBitmap? _lastHeatmapBitmap;
         private int _batchHeatmapRoiIndex = 0;
         private readonly Dictionary<int, byte[]> _batchHeatmapPngByRoi = new();
+        private readonly Dictionary<int, WriteableBitmap> _batchHeatmapBitmapByRoi = new();
         private double _baseImageActualWidth;
         private double _baseImageActualHeight;
         private double _canvasRoiActualWidth;
         private double _canvasRoiActualHeight;
         private int _baseImagePixelWidth;
         private int _baseImagePixelHeight;
-        private bool _useCanvasPlacementForBatchHeatmap = true;
+        private int _suppressSelectionInferenceClear;
+        private int _suppressThresholdHeatmapRefresh;
+        private int _suppressGlobalBadgeUpdates;
         private readonly Dictionary<InspectionRoiConfig, RoiDatasetAnalysis> _roiDatasetCache = new();
         private readonly Dictionary<InspectionRoiConfig, FitOkResult> _lastFitResultsByRoi = new();
         private readonly Dictionary<InspectionRoiConfig, CalibResult> _lastCalibResultsByRoi = new();
@@ -405,6 +409,33 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
+        private sealed class DatasetMetadataCandidate
+        {
+            public DatasetMetadataCandidate(string filename, bool isNg, string source)
+            {
+                Filename = filename;
+                IsNg = isNg;
+                Source = source;
+            }
+
+            public string Filename { get; }
+            public bool IsNg { get; }
+            public string Source { get; }
+        }
+
+        private sealed class LegacyDatasetShape
+        {
+            public string? kind { get; set; }
+            public double? x { get; set; }
+            public double? y { get; set; }
+            public double? w { get; set; }
+            public double? h { get; set; }
+            public double? cx { get; set; }
+            public double? cy { get; set; }
+            public double? r { get; set; }
+            public double? r_inner { get; set; }
+        }
+
         private Point? _batchDetectedM1;
         private Point? _batchDetectedM2;
         private Point? _batchBaselineM1;
@@ -442,6 +473,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             Func<RoiRole, Task<bool>>? toggleEditSaveMasterRoiAsync = null,
             Func<RoiRole, Task>? removeMasterRoiAsync = null,
             Func<bool>? canEditMasterRoi = null,
+            Func<InspectionRoiConfig, RoiModel, CancellationToken, Task>? importInspectionRoiFromDatasetAsync = null,
             Action<string>? showSnackbar = null,
             Action<string>? showBusyDialog = null,
             Action<double?>? updateBusyProgress = null,
@@ -467,6 +499,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             _toggleEditSaveMasterRoiAsync = toggleEditSaveMasterRoiAsync;
             _removeMasterRoiAsync = removeMasterRoiAsync;
             _canEditMasterRoi = canEditMasterRoi;
+            _importInspectionRoiFromDatasetAsync = importInspectionRoiFromDatasetAsync;
 
             _backendBaseUrl = _client.BaseUrl;
 
@@ -610,6 +643,15 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                     await RunExclusiveAsync(() => AddRoiToDatasetAsync(roi, isOk: false)).ConfigureAwait(false);
                 }
             }, _ => !IsBusy);
+
+            ImportRoiFromDatasetCommand = new AsyncCommand(async param =>
+            {
+                var roi = param as InspectionRoiConfig ?? SelectedInspectionRoi;
+                if (roi != null)
+                {
+                    await RunExclusiveAsync(() => ImportRoiFromDatasetAsync(roi, CancellationToken.None)).ConfigureAwait(false);
+                }
+            }, param => !IsBusy && _importInspectionRoiFromDatasetAsync != null && ((param as InspectionRoiConfig) ?? SelectedInspectionRoi) != null);
 
             AddRoiToOkCommand = new AsyncCommand(async param =>
             {
@@ -832,6 +874,45 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         {
             PatternLog(FormattableString.Invariant(
                 $"[PATTERN][CONFIG] image='{System.IO.Path.GetFileName(imagePath ?? string.Empty)}' layout='{CurrentLayoutName}' featureM1='{featureM1}' thrM1={thrM1} featureM2='{featureM2}' thrM2={thrM2} rotRange={rotRange} scaleMin={scaleMin:0.###} scaleMax={scaleMax:0.###} posTolPx={posTolPx:0.###} angTolDeg={angTolDeg:0.###} scaleLock={PatternBool(scaleLock)} disableRot={PatternBool(disableRot)}"));
+        }
+
+        private bool IsSelectionInferenceClearSuppressed => Volatile.Read(ref _suppressSelectionInferenceClear) > 0;
+
+        private bool IsThresholdHeatmapRefreshSuppressed => Volatile.Read(ref _suppressThresholdHeatmapRefresh) > 0;
+
+        private bool IsGlobalBadgeUpdateSuppressed => Volatile.Read(ref _suppressGlobalBadgeUpdates) > 0;
+
+        private IDisposable SuppressSelectionInferenceClear()
+        {
+            Interlocked.Increment(ref _suppressSelectionInferenceClear);
+            return new ScopeExit(() => Interlocked.Decrement(ref _suppressSelectionInferenceClear));
+        }
+
+        private IDisposable SuppressThresholdHeatmapRefresh()
+        {
+            Interlocked.Increment(ref _suppressThresholdHeatmapRefresh);
+            return new ScopeExit(() => Interlocked.Decrement(ref _suppressThresholdHeatmapRefresh));
+        }
+
+        private IDisposable SuppressGlobalBadgeUpdates()
+        {
+            Interlocked.Increment(ref _suppressGlobalBadgeUpdates);
+            return new ScopeExit(() => Interlocked.Decrement(ref _suppressGlobalBadgeUpdates));
+        }
+
+        private sealed class ScopeExit : IDisposable
+        {
+            private Action? _onDispose;
+
+            public ScopeExit(Action onDispose)
+            {
+                _onDispose = onDispose ?? throw new ArgumentNullException(nameof(onDispose));
+            }
+
+            public void Dispose()
+            {
+                Interlocked.Exchange(ref _onDispose, null)?.Invoke();
+            }
         }
 
         private void LogPatternGeometry(string? imagePath, double distBase, double distDet, double rawScale, double scaleMin, double scaleMax, double angleDeltaDeg, double angTolDeg, double dM1, double dM2, double posTolPx, bool hasLast, bool acceptedFinal, string reason)
@@ -1111,25 +1192,6 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
-        /// <summary>
-        /// Toggle to revert to the legacy placement logic when investigating regressions.
-        /// Bind this from XAML (e.g. a CheckBox) for quick rollback tests.
-        /// </summary>
-        public bool UseCanvasPlacementForBatchHeatmap
-        {
-            get => _useCanvasPlacementForBatchHeatmap;
-            set
-            {
-                if (_useCanvasPlacementForBatchHeatmap == value)
-                {
-                    return;
-                }
-
-                _useCanvasPlacementForBatchHeatmap = value;
-                OnPropertyChanged();
-            }
-        }
-
         public int HeatmapCutoffPercent
         {
             get => _heatmapCutoffPercent;
@@ -1139,6 +1201,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 if (_heatmapCutoffPercent != clamped)
                 {
                     _heatmapCutoffPercent = clamped;
+                    _batchHeatmapBitmapByRoi.Clear();
                     OnPropertyChanged();
                     UpdateHeatmapThreshold();
                 }
@@ -1429,6 +1492,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
                     if (value != null)
                     {
+                        var preserveInferenceUi = IsSelectionInferenceClearSuppressed;
                         RoleId = "Inspection";
                         var normalizedKey = NormalizeInspectionKey(value.ModelKey, value.Index);
                         if (!string.Equals(RoiId, normalizedKey, StringComparison.Ordinal))
@@ -1443,7 +1507,18 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                         _log($"[ui] SelectedInspectionRoi -> {value.DisplayName} idx={value.Index} key={value.ModelKey}");
                         try
                         {
-                            LocalThreshold = value.CalibratedThreshold ?? value.ThresholdDefault;
+                            if (preserveInferenceUi)
+                            {
+                                using (SuppressThresholdHeatmapRefresh())
+                                {
+                                    LocalThreshold = value.EffectiveThreshold;
+                                }
+                            }
+                            else
+                            {
+                                LocalThreshold = value.EffectiveThreshold;
+                            }
+
                             _log($"[ui] LocalThreshold <- {LocalThreshold:0.###} (SelectedInspectionRoi)");
                         }
                         catch
@@ -1451,7 +1526,15 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                             // tolerate missing properties on older builds
                         }
 
-                        ClearInferenceUi("[ui] selection changed");
+                        if (preserveInferenceUi)
+                        {
+                            _log("[ui] selection changed during evaluation -> preserving inference/heatmap");
+                        }
+                        else
+                        {
+                            ClearInferenceUi("[ui] selection changed");
+                        }
+
                         _ = ActivateCanvasIndexAsync(value.Index);
                         _ = RefreshBackendStateForRoiAsync(value);
                     }
@@ -1936,7 +2019,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 imgRect = new Rect(rectPx.Value.X, rectPx.Value.Y, rectPx.Value.Width, rectPx.Value.Height);
             }
 
-            if (TryGetBatchPlacementTransform(out var uniform, out var offsetX, out var offsetY, out _, out _))
+            if (TryGetBatchPlacementTransform(out var uniform, out var offsetX, out var offsetY))
             {
                 return new Rect(offsetX + imgRect.X * uniform, offsetY + imgRect.Y * uniform, imgRect.Width * uniform, imgRect.Height * uniform);
             }
@@ -2159,8 +2242,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 TraceBatch(
                     $"[batch] img px=({BaseImagePixelWidth}x{BaseImagePixelHeight}) " +
                     $"vis=({BaseImageActualWidth:0.##}x{BaseImageActualHeight:0.##}) " +
-                    $"canvas=({CanvasRoiActualWidth:0.##}x{CanvasRoiActualHeight:0.##}) " +
-                    $"useCanvas={UseCanvasPlacementForBatchHeatmap}");
+                    $"canvas=({CanvasRoiActualWidth:0.##}x{CanvasRoiActualHeight:0.##})");
 
                 // Rectángulos en texto
                 string rectImgText = rectImg.HasValue
@@ -2387,13 +2469,11 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
-        private bool TryGetBatchPlacementTransform(out double uniformScale, out double offsetX, out double offsetY, out double legacyScaleX, out double legacyScaleY)
+        private bool TryGetBatchPlacementTransform(out double uniformScale, out double offsetX, out double offsetY)
         {
             uniformScale = 0;
             offsetX = 0;
             offsetY = 0;
-            legacyScaleX = 0;
-            legacyScaleY = 0;
 
             if (BaseImagePixelWidth <= 0 || BaseImagePixelHeight <= 0
                 || BaseImageActualWidth <= 0 || BaseImageActualHeight <= 0
@@ -2402,15 +2482,15 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return false;
             }
 
-            legacyScaleX = BaseImageActualWidth / BaseImagePixelWidth;
-            legacyScaleY = BaseImageActualHeight / BaseImagePixelHeight;
+            var scaleX = BaseImageActualWidth / BaseImagePixelWidth;
+            var scaleY = BaseImageActualHeight / BaseImagePixelHeight;
 
-            if (legacyScaleX <= 0 || legacyScaleY <= 0)
+            if (scaleX <= 0 || scaleY <= 0)
             {
                 return false;
             }
 
-            uniformScale = Math.Min(legacyScaleX, legacyScaleY);
+            uniformScale = Math.Min(scaleX, scaleY);
             if (uniformScale <= 0)
             {
                 return false;
@@ -2636,9 +2716,25 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 _lastCalibResultsByRoi.Remove(changedCal);
             }
 
-            if (e.PropertyName == nameof(InspectionRoiConfig.LastResultOk) || e.PropertyName == nameof(InspectionRoiConfig.Enabled))
+            if (e.PropertyName == nameof(InspectionRoiConfig.LastResultOk)
+                || e.PropertyName == nameof(InspectionRoiConfig.LastScore)
+                || e.PropertyName == nameof(InspectionRoiConfig.CalibratedThreshold)
+                || e.PropertyName == nameof(InspectionRoiConfig.ThresholdDefault)
+                || e.PropertyName == nameof(InspectionRoiConfig.UseThresholdOverride)
+                || e.PropertyName == nameof(InspectionRoiConfig.Enabled))
             {
-                UpdateGlobalBadge();
+                if (ReferenceEquals(sender, SelectedInspectionRoi) &&
+                    (e.PropertyName == nameof(InspectionRoiConfig.CalibratedThreshold)
+                     || e.PropertyName == nameof(InspectionRoiConfig.ThresholdDefault)
+                     || e.PropertyName == nameof(InspectionRoiConfig.UseThresholdOverride)))
+                {
+                    LocalThreshold = SelectedInspectionRoi?.EffectiveThreshold ?? 0.0;
+                }
+
+                if (!IsGlobalBadgeUpdateSuppressed)
+                {
+                    UpdateGlobalBadge();
+                }
             }
 
             if (e.PropertyName == nameof(InspectionRoiConfig.DatasetPath) && sender is InspectionRoiConfig roiChanged)
@@ -2735,6 +2831,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         public AsyncCommand InferEnabledRoisCommand { get; }
         public AsyncCommand AddRoiToDatasetOkCommand { get; }
         public AsyncCommand AddRoiToDatasetNgCommand { get; }
+        public AsyncCommand ImportRoiFromDatasetCommand { get; }
         public AsyncCommand BrowseBatchFolderCommand { get; }
         public AsyncCommand StartBatchCommand { get; }
         public AsyncCommand PauseBatchCommand { get; }
@@ -2881,7 +2978,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                     _localThreshold = value;
                     OnPropertyChanged();
                     UpdateInferenceSummary();
-                    if (_lastExport != null && _lastHeatmapBytes != null)
+                    if (!IsThresholdHeatmapRefreshSuppressed && _lastExport != null && _lastHeatmapBytes != null)
                     {
                         _ = _showHeatmapAsync(_lastExport, _lastHeatmapBytes, HeatmapOpacity);
                     }
@@ -3048,6 +3145,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             CalibrateSelectedRoiCommand.RaiseCanExecuteChanged();
             EvaluateSelectedRoiCommand.RaiseCanExecuteChanged();
             EvaluateAllRoisCommand.RaiseCanExecuteChanged();
+            ImportRoiFromDatasetCommand.RaiseCanExecuteChanged();
             CreateMaster1RoiCommand.RaiseCanExecuteChanged();
             ToggleEditMaster1RoiCommand.RaiseCanExecuteChanged();
             RemoveMaster1RoiCommand.RaiseCanExecuteChanged();
@@ -3083,6 +3181,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             RaiseCanExecuteChanged(CalibrateSelectedRoiCommand);
             RaiseCanExecuteChanged(EvaluateSelectedRoiCommand);
             RaiseCanExecuteChanged(RemoveSelectedPreviewCommand);
+            RaiseCanExecuteChanged(ImportRoiFromDatasetCommand);
             RaiseCanExecuteChanged(InferEnabledRoisCommand);
             if (!ReferenceEquals(EvaluateAllRoisCommand, InferEnabledRoisCommand))
             {
@@ -3284,6 +3383,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             CalibrateSelectedRoiCommand.RaiseCanExecuteChanged();
             EvaluateSelectedRoiCommand.RaiseCanExecuteChanged();
             EvaluateAllRoisCommand.RaiseCanExecuteChanged();
+            ImportRoiFromDatasetCommand.RaiseCanExecuteChanged();
             AddRoiToDatasetOkCommand.RaiseCanExecuteChanged();
             AddRoiToDatasetNgCommand.RaiseCanExecuteChanged();
             if (AddRoiToOkCommand is AsyncCommand asyncAddOk)
@@ -3318,6 +3418,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 filename = fileName,
                 mm_per_px = MmPerPx,
                 shape_json = export.ShapeJson,
+                roi_model = export.RoiImage?.Clone(),
                 created_at_utc = DateTime.UtcNow.ToString("o"),
                 source_path = _getSourceImagePath()
             };
@@ -3424,7 +3525,16 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
 
             _activateInspectionIndex?.Invoke(roi.Index);
-            GuiLog.Info($"AddToDataset (config) roi='{roi.DisplayName}' label={(isOk ? "OK" : "NG")} source='{_getSourceImagePath()}'");
+            var roiId = NormalizeInspectionKey(roi.ModelKey, roi.Index);
+            if (!string.Equals(roi.ModelKey, roiId, StringComparison.Ordinal))
+            {
+                InvokeOnUi(() => roi.ModelKey = roiId);
+            }
+
+            RoleId = "Inspection";
+            RoiId = roiId;
+
+            GuiLog.Info($"AddToDataset (config) roi='{roi.DisplayName}' key='{roiId}' label={(isOk ? "OK" : "NG")} source='{_getSourceImagePath()}'");
 
             var export = await _exportRoiAsync().ConfigureAwait(false);
             if (export == null)
@@ -3441,21 +3551,20 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 var meta = new SampleMetadata
                 {
                     role_id = RoleId,
-                    roi_id = roi.ModelKey,
+                    roi_id = roiId,
                     label = label,
                     filename = fileName,
                     mm_per_px = MmPerPx,
                     shape_json = export.ShapeJson,
+                    roi_model = export.RoiImage?.Clone(),
                     created_at_utc = DateTime.UtcNow.ToString("o"),
                     source_path = _getSourceImagePath()
                 };
 
-                await _client.UploadDatasetSampleAsync(RoleId, roi.ModelKey, !isOk, export.PngBytes, fileName, meta).ConfigureAwait(false);
-                GuiLog.Info($"AddToDataset uploaded roi='{roi.DisplayName}' -> '{fileName}'");
+                await _client.UploadDatasetSampleAsync(RoleId, roiId, !isOk, export.PngBytes, fileName, meta).ConfigureAwait(false);
+                GuiLog.Info($"AddToDataset uploaded roi='{roi.DisplayName}' key='{roiId}' -> '{fileName}'");
 
-                await RefreshRoiDatasetStateAsync(roi).ConfigureAwait(false);
-                await RefreshDatasetPreviewsForRoiAsync(roi).ConfigureAwait(false);
-                RaiseDatasetCommandCanExecuteChanged();
+                await RefreshDatasetAfterUploadAsync(roi, fileName, isOk).ConfigureAwait(false);
 
                 await ShowDatasetSavedAsync(roi.DisplayName, fileName, isOk).ConfigureAwait(false);
             }
@@ -3497,7 +3606,13 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
 
             string role = roi.Role.ToString();
-            string roiId = string.IsNullOrWhiteSpace(roi.Id) ? roi.Role.ToString() : roi.Id;
+            var resolvedIndex = TryResolveInspectionIndex(roi);
+            string roiId = string.Equals(role, "Inspection", StringComparison.OrdinalIgnoreCase)
+                ? NormalizeInspectionKey(roi.Id, resolvedIndex ?? 1)
+                : (string.IsNullOrWhiteSpace(roi.Id) ? roi.Role.ToString() : roi.Id);
+
+            RoleId = role;
+            RoiId = roiId;
 
             try
             {
@@ -3511,15 +3626,15 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                     filename = fileName,
                     mm_per_px = MmPerPx,
                     shape_json = export.ShapeJson,
+                    roi_model = export.RoiImage?.Clone(),
                     created_at_utc = DateTime.UtcNow.ToString("o"),
                     source_path = _getSourceImagePath()
                 };
 
                 await _client.UploadDatasetSampleAsync(role, roiId, !positive, export.PngBytes, fileName, meta).ConfigureAwait(false);
 
-                await RefreshRoiDatasetStateAsync(roi).ConfigureAwait(false);
-                RaiseDatasetCommandCanExecuteChanged();
-                GuiLog.Info($"AddToDataset (direct) uploaded {(positive ? "OK" : "NG")} -> '{fileName}'");
+                await RefreshDatasetAsync().ConfigureAwait(false);
+                GuiLog.Info($"AddToDataset (direct) uploaded key='{roiId}' {(positive ? "OK" : "NG")} -> '{fileName}'");
                 await ShowDatasetSavedAsync(roi.Label ?? roi.Role.ToString(), fileName, positive).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -3528,7 +3643,442 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 await ShowMessageAsync(
                     "No se pudo subir el ROI al dataset. Revisa los logs para más detalles.",
                     "Dataset",
-                    MessageBoxImage.Error);
+                MessageBoxImage.Error);
+            }
+        }
+
+        private async Task RefreshDatasetAfterUploadAsync(InspectionRoiConfig roi, string fileName, bool isOk)
+        {
+            if (roi == null)
+            {
+                return;
+            }
+
+            _roiDatasetCache.Remove(roi);
+            await RefreshRoiDatasetStateAsync(roi).ConfigureAwait(false);
+
+            if (ReferenceEquals(SelectedInspectionRoi, roi)
+                || string.Equals(RoiId, roi.ModelKey, StringComparison.OrdinalIgnoreCase))
+            {
+                RoleId = "Inspection";
+                RoiId = NormalizeInspectionKey(roi.ModelKey, roi.Index);
+                await RefreshDatasetAsync().ConfigureAwait(false);
+            }
+
+            RaiseDatasetCommandCanExecuteChanged();
+            _log($"[dataset-ui] post-upload refreshed roi='{roi.DisplayName}' key='{roi.ModelKey}' file='{fileName}' label={(isOk ? "ok" : "ng")} ok={roi.DatasetOkCount} ng={roi.DatasetKoCount} previews=({roi.OkPreview.Count}/{roi.NgPreview.Count})");
+        }
+
+        private async Task ImportRoiFromDatasetAsync(InspectionRoiConfig roi, CancellationToken ct)
+        {
+            if (roi == null)
+            {
+                ShowSnackbar("Select an Inspection ROI first.");
+                return;
+            }
+
+            if (_importInspectionRoiFromDatasetAsync == null)
+            {
+                ShowSnackbar("ROI import is not available in this view.");
+                return;
+            }
+
+            var roiId = NormalizeInspectionKey(roi.ModelKey, roi.Index);
+            if (!string.Equals(roi.ModelKey, roiId, StringComparison.Ordinal))
+            {
+                InvokeOnUi(() => roi.ModelKey = roiId);
+            }
+
+            var candidates = await ResolveDatasetMetadataCandidatesAsync(roi, roiId, ct).ConfigureAwait(false);
+            if (candidates.Count == 0)
+            {
+                ShowSnackbar($"{roi.DisplayName}: dataset is empty.");
+                return;
+            }
+
+            string? lastReason = null;
+            foreach (var candidate in candidates)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                SampleMetadata? metadata = null;
+                try
+                {
+                    metadata = await _client.GetDatasetMetaAsync(RoleId, roiId, candidate.IsNg, candidate.Filename, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    lastReason = ex.Message;
+                    _log($"[dataset-import] meta unavailable roi='{roi.DisplayName}' file='{candidate.Filename}' label={(candidate.IsNg ? "ng" : "ok")}: {ex.Message}");
+                    continue;
+                }
+
+                if (!TryExtractImportableRoi(metadata, roi, out var imported, out var reason) || imported == null)
+                {
+                    imported = await TryRebuildLegacyRoiFromDatasetAsync(metadata, roi, candidate, roiId, ct).ConfigureAwait(false);
+                    if (imported == null)
+                    {
+                        lastReason = reason;
+                        _log($"[dataset-import] metadata without ROI geometry roi='{roi.DisplayName}' file='{candidate.Filename}' reason='{reason}'");
+                        continue;
+                    }
+                }
+
+                await _importInspectionRoiFromDatasetAsync(roi, imported, ct).ConfigureAwait(false);
+                _log($"[dataset-import] imported roi='{roi.DisplayName}' from {(candidate.IsNg ? "ng" : "ok")}/{candidate.Filename} source={candidate.Source}");
+                ShowSnackbar($"{roi.DisplayName}: ROI imported from dataset.");
+                return;
+            }
+
+            var detail = string.IsNullOrWhiteSpace(lastReason) ? "missing roi_model" : lastReason;
+            _log($"[dataset-import] failed roi='{roi.DisplayName}' candidates={candidates.Count} reason='{detail}'");
+            ShowSnackbar($"{roi.DisplayName}: dataset metadata has no saved ROI geometry. Add a new sample with this version and try again.");
+        }
+
+        private async Task<List<DatasetMetadataCandidate>> ResolveDatasetMetadataCandidatesAsync(
+            InspectionRoiConfig roi,
+            string roiId,
+            CancellationToken ct)
+        {
+            var candidates = new List<DatasetMetadataCandidate>();
+
+            AddCandidateFromPreview(candidates, roi.SelectedOkPreviewItem, isNg: false, source: "selected-ok");
+            AddCandidateFromPreview(candidates, roi.SelectedNgPreviewItem, isNg: true, source: "selected-ng");
+
+            try
+            {
+                var list = await _client.GetDatasetListAsync(RoleId, roiId, ct).ConfigureAwait(false);
+                foreach (var file in list.ok.files.AsEnumerable().Reverse())
+                {
+                    AddCandidate(candidates, file, isNg: false, source: "ok-latest");
+                }
+
+                foreach (var file in list.ng.files.AsEnumerable().Reverse())
+                {
+                    AddCandidate(candidates, file, isNg: true, source: "ng-latest");
+                }
+            }
+            catch (Exception ex)
+            {
+                _log($"[dataset-import] list failed roi='{roi.DisplayName}' key='{roiId}': {ex.Message}");
+            }
+
+            return candidates;
+        }
+
+        private static void AddCandidateFromPreview(
+            ICollection<DatasetMetadataCandidate> candidates,
+            DatasetPreviewItem? preview,
+            bool isNg,
+            string source)
+        {
+            if (preview == null || string.IsNullOrWhiteSpace(preview.Path))
+            {
+                return;
+            }
+
+            AddCandidate(candidates, Path.GetFileName(preview.Path), isNg, source);
+        }
+
+        private static void AddCandidate(
+            ICollection<DatasetMetadataCandidate> candidates,
+            string? filename,
+            bool isNg,
+            string source)
+        {
+            if (string.IsNullOrWhiteSpace(filename))
+            {
+                return;
+            }
+
+            if (candidates.Any(c => c.IsNg == isNg && string.Equals(c.Filename, filename, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
+            candidates.Add(new DatasetMetadataCandidate(filename, isNg, source));
+        }
+
+        private static bool TryExtractImportableRoi(
+            SampleMetadata metadata,
+            InspectionRoiConfig roiConfig,
+            out RoiModel? imported,
+            out string reason)
+        {
+            imported = null;
+            reason = string.Empty;
+
+            var model = metadata.roi_model?.Clone();
+            if (model == null)
+            {
+                reason = "missing roi_model";
+                return false;
+            }
+
+            if (!IsRoiGeometryUsable(model, out reason))
+            {
+                return false;
+            }
+
+            model.Id = $"Inspection_{roiConfig.Index}";
+            model.Label = string.IsNullOrWhiteSpace(roiConfig.Name) ? roiConfig.DisplayName : roiConfig.Name;
+            model.Role = RoiRole.Inspection;
+            model.IsFrozen = true;
+
+            imported = model;
+            return true;
+        }
+
+        private async Task<RoiModel?> TryRebuildLegacyRoiFromDatasetAsync(
+            SampleMetadata metadata,
+            InspectionRoiConfig roiConfig,
+            DatasetMetadataCandidate candidate,
+            string roiId,
+            CancellationToken ct)
+        {
+            if (!TryParseLegacyDatasetShape(metadata.shape_json, out var shape, out var reason) || shape == null)
+            {
+                _log($"[dataset-import] legacy shape unavailable roi='{roiConfig.DisplayName}' file='{candidate.Filename}' reason='{reason}'");
+                return null;
+            }
+
+            var sourcePath = metadata.source_path;
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+            {
+                _log($"[dataset-import] legacy source image missing roi='{roiConfig.DisplayName}' file='{candidate.Filename}' source='{sourcePath ?? "<null>"}'");
+                return null;
+            }
+
+            byte[] cropBytes;
+            try
+            {
+                cropBytes = await _client.DownloadDatasetFileAsync(RoleId, roiId, candidate.IsNg, candidate.Filename, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _log($"[dataset-import] legacy crop download failed roi='{roiConfig.DisplayName}' file='{candidate.Filename}': {ex.Message}");
+                return null;
+            }
+
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    return TryRebuildLegacyRoiFromDatasetImage(metadata, roiConfig, candidate, sourcePath, cropBytes, shape);
+                }
+                catch (Exception ex)
+                {
+                    _log($"[dataset-import] legacy match failed roi='{roiConfig.DisplayName}' file='{candidate.Filename}': {ex.Message}");
+                    return null;
+                }
+            }, ct).ConfigureAwait(false);
+        }
+
+        private RoiModel? TryRebuildLegacyRoiFromDatasetImage(
+            SampleMetadata metadata,
+            InspectionRoiConfig roiConfig,
+            DatasetMetadataCandidate candidate,
+            string sourcePath,
+            byte[] cropBytes,
+            LegacyDatasetShape shape)
+        {
+            using var sourceGray = Cv2.ImRead(sourcePath, ImreadModes.Grayscale);
+            if (sourceGray.Empty())
+            {
+                _log($"[dataset-import] legacy source unreadable roi='{roiConfig.DisplayName}' path='{sourcePath}'");
+                return null;
+            }
+
+            using var crop = Cv2.ImDecode(cropBytes, ImreadModes.Unchanged);
+            if (crop.Empty())
+            {
+                _log($"[dataset-import] legacy crop unreadable roi='{roiConfig.DisplayName}' file='{candidate.Filename}'");
+                return null;
+            }
+
+            using var cropGray = new Mat();
+            switch (crop.Channels())
+            {
+                case 1:
+                    crop.CopyTo(cropGray);
+                    break;
+                case 3:
+                    Cv2.CvtColor(crop, cropGray, ColorConversionCodes.BGR2GRAY);
+                    break;
+                case 4:
+                    Cv2.CvtColor(crop, cropGray, ColorConversionCodes.BGRA2GRAY);
+                    break;
+                default:
+                    _log($"[dataset-import] unsupported crop channels roi='{roiConfig.DisplayName}' channels={crop.Channels()}");
+                    return null;
+            }
+
+            if (cropGray.Width <= 0 || cropGray.Height <= 0 || cropGray.Width > sourceGray.Width || cropGray.Height > sourceGray.Height)
+            {
+                _log($"[dataset-import] legacy crop size invalid roi='{roiConfig.DisplayName}' crop=({cropGray.Width}x{cropGray.Height}) source=({sourceGray.Width}x{sourceGray.Height})");
+                return null;
+            }
+
+            using var result = new Mat();
+            Cv2.MatchTemplate(sourceGray, cropGray, result, TemplateMatchModes.CCoeffNormed);
+            Cv2.MinMaxLoc(result, out _, out var maxVal, out _, out OpenCvSharp.Point maxLoc);
+
+            const double minLegacyMatchScore = 0.60;
+            if (double.IsNaN(maxVal) || maxVal < minLegacyMatchScore)
+            {
+                _log(FormattableString.Invariant(
+                    $"[dataset-import] legacy match low score roi='{roiConfig.DisplayName}' file='{candidate.Filename}' score={maxVal:0.###} min={minLegacyMatchScore:0.###}"));
+                return null;
+            }
+
+            var imported = BuildLegacyRoiModel(shape, roiConfig, metadata, cropGray.Width, cropGray.Height, maxLoc, sourceGray.Width, sourceGray.Height);
+            _log(FormattableString.Invariant(
+                $"[dataset-import] legacy match roi='{roiConfig.DisplayName}' file='{candidate.Filename}' score={maxVal:0.###} loc=({maxLoc.X},{maxLoc.Y}) crop=({cropGray.Width}x{cropGray.Height})"));
+            return imported;
+        }
+
+        private static RoiModel BuildLegacyRoiModel(
+            LegacyDatasetShape shape,
+            InspectionRoiConfig roiConfig,
+            SampleMetadata metadata,
+            int cropWidth,
+            int cropHeight,
+            OpenCvSharp.Point topLeft,
+            int sourceWidth,
+            int sourceHeight)
+        {
+            var kind = (shape.kind ?? "rect").Trim().ToLowerInvariant();
+            var centerX = topLeft.X + cropWidth / 2.0;
+            var centerY = topLeft.Y + cropHeight / 2.0;
+            var model = new RoiModel
+            {
+                Id = $"Inspection_{roiConfig.Index}",
+                Label = string.IsNullOrWhiteSpace(roiConfig.Name) ? roiConfig.DisplayName : roiConfig.Name,
+                Role = RoiRole.Inspection,
+                AngleDeg = metadata.angle ?? 0.0,
+                BaseImgW = sourceWidth,
+                BaseImgH = sourceHeight,
+                IsFrozen = true
+            };
+
+            if (kind == "circle" || kind == "annulus")
+            {
+                var radius = shape.r.GetValueOrDefault(Math.Min(cropWidth, cropHeight) / 2.0);
+                radius = Math.Max(1.0, Math.Min(radius, Math.Min(cropWidth, cropHeight) / 2.0));
+                model.Shape = kind == "annulus" ? RoiShape.Annulus : RoiShape.Circle;
+                model.CX = centerX;
+                model.CY = centerY;
+                model.X = centerX;
+                model.Y = centerY;
+                model.R = radius;
+                model.RInner = model.Shape == RoiShape.Annulus
+                    ? Math.Max(0.0, Math.Min(shape.r_inner.GetValueOrDefault(radius * 0.5), radius))
+                    : 0.0;
+                model.Width = radius * 2.0;
+                model.Height = radius * 2.0;
+                return model;
+            }
+
+            model.Shape = RoiShape.Rectangle;
+            model.Width = Math.Max(1.0, shape.w.GetValueOrDefault(cropWidth));
+            model.Height = Math.Max(1.0, shape.h.GetValueOrDefault(cropHeight));
+            model.X = centerX;
+            model.Y = centerY;
+            model.CX = centerX;
+            model.CY = centerY;
+            model.R = Math.Min(model.Width, model.Height) / 2.0;
+            model.RInner = 0.0;
+            return model;
+        }
+
+        private static bool TryParseLegacyDatasetShape(object? shapeJson, out LegacyDatasetShape? shape, out string reason)
+        {
+            shape = null;
+            reason = string.Empty;
+
+            var json = ShapeJsonToString(shapeJson);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                reason = "missing shape_json";
+                return false;
+            }
+
+            try
+            {
+                shape = JsonSerializer.Deserialize<LegacyDatasetShape>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+                if (shape == null)
+                {
+                    reason = "invalid shape_json";
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                reason = ex.Message;
+                return false;
+            }
+        }
+
+        private static string? ShapeJsonToString(object? value)
+        {
+            switch (value)
+            {
+                case null:
+                    return null;
+                case string s:
+                    return s;
+                case JsonElement element when element.ValueKind == JsonValueKind.String:
+                    return element.GetString();
+                case JsonElement element:
+                    return element.GetRawText();
+                default:
+                    return JsonSerializer.Serialize(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            }
+        }
+
+        private static bool IsRoiGeometryUsable(RoiModel roi, out string reason)
+        {
+            bool finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+            reason = string.Empty;
+            switch (roi.Shape)
+            {
+                case RoiShape.Rectangle:
+                    if (finite(roi.X) && finite(roi.Y) && finite(roi.Width) && finite(roi.Height) && roi.Width > 0 && roi.Height > 0)
+                    {
+                        return true;
+                    }
+
+                    reason = "invalid rectangle geometry";
+                    return false;
+
+                case RoiShape.Circle:
+                case RoiShape.Annulus:
+                    if (finite(roi.CX) && finite(roi.CY) && finite(roi.R) && roi.R > 0)
+                    {
+                        roi.Width = roi.R * 2.0;
+                        roi.Height = roi.R * 2.0;
+                        roi.X = roi.CX;
+                        roi.Y = roi.CY;
+                        if (roi.Shape == RoiShape.Annulus)
+                        {
+                            roi.RInner = Math.Max(0, Math.Min(roi.RInner, roi.R));
+                        }
+
+                        return true;
+                    }
+
+                    reason = "invalid circular geometry";
+                    return false;
+
+                default:
+                    reason = "unsupported ROI shape";
+                    return false;
             }
         }
 
@@ -3622,6 +4172,16 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 if (byId != null)
                 {
                     return byId;
+                }
+            }
+
+            var resolvedIndex = TryResolveInspectionIndex(roi);
+            if (resolvedIndex.HasValue)
+            {
+                var byResolvedIndex = _inspectionRois.FirstOrDefault(r => r.Index == resolvedIndex.Value);
+                if (byResolvedIndex != null)
+                {
+                    return byResolvedIndex;
                 }
             }
 
@@ -3917,20 +4477,28 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             var inferFileName = $"roi_{DateTime.UtcNow:yyyyMMddHHmmssfff}.png";
             _log($"[infer] POST role={RoleId} roi={RoiId} bytes={export.PngBytes.Length} imgHash={export.ImageHash} cropHash={export.CropHash} rect=({export.CropRect.X},{export.CropRect.Y},{export.CropRect.Width},{export.CropRect.Height})");
 
-            var result = await _client.InferAsync(RoleId, RoiId, MmPerPx, export.PngBytes, inferFileName, export.ShapeJson).ConfigureAwait(false);
+            var result = await _client.InferAsync(RoleId, RoiId, MmPerPx, export.PngBytes, inferFileName, export.ShapeJson, includeHeatmap: true).ConfigureAwait(false);
             _lastExport = export;
             _lastInferResult = result;
             InferenceScore = result.score;
             InferenceThreshold = result.threshold;
+
+            if (SelectedInspectionRoi is { UseThresholdOverride: false } selectedRoi
+                && result.threshold is double backendThresholdForRoi
+                && backendThresholdForRoi > 0)
+            {
+                selectedRoi.CalibratedThreshold = backendThresholdForRoi;
+            }
 
             // ANTES:
             // LocalThreshold = result.threshold > 0 ? result.threshold : LocalThreshold;
 
             // AHORA (elige una de las dos):
             // Opción 1:
-            if (result.threshold.HasValue && result.threshold.Value > 0)
+            var (inferThreshold, _) = ResolveDecisionThreshold(SelectedInspectionRoi, result);
+            if (inferThreshold > 0)
             {
-                LocalThreshold = result.threshold.Value;
+                LocalThreshold = inferThreshold;
             }
             // Opción 2 (C# 9+):
             // LocalThreshold = result.threshold is > 0 var t ? t : LocalThreshold;
@@ -4143,16 +4711,15 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return null;
             }
 
-            using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            var frame = decoder.Frames.FirstOrDefault();
-            if (frame == null)
-            {
-                return null;
-            }
-
-            frame.Freeze();
-            return frame;
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            bitmap.DecodePixelWidth = 160;
+            bitmap.UriSource = new Uri(fullPath);
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
         }
 
         public async Task RefreshDatasetPreviewsForRoiAsync(InspectionRoiConfig roi, int take = 24)
@@ -5076,6 +5643,8 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
 
             var enabledRois = _inspectionRois.Where(r => r.Enabled).ToList();
+            ClearMeasurementResultUi(enabledRois);
+
             var preserveHeatmapAcrossRois = enabledRois.Count > 1;
             if (preserveHeatmapAcrossRois)
             {
@@ -5089,7 +5658,8 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                     roi,
                     ct,
                     preserveHeatmapOnFailure: preserveHeatmapAcrossRois,
-                    preserveExistingHeatmapWhenNoHeatmap: preserveHeatmapAcrossRois).ConfigureAwait(false);
+                    preserveExistingHeatmapWhenNoHeatmap: preserveHeatmapAcrossRois,
+                    updateGlobalBadgeAfterResult: false).ConfigureAwait(false);
             }
 
             UpdateGlobalBadge();
@@ -5106,11 +5676,71 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             await InferEnabledRoisAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
+        private (double Threshold, string Source) ResolveDecisionThreshold(InspectionRoiConfig? roi, WorkflowInferResult? result = null)
+        {
+            if (roi?.UseThresholdOverride == true && roi.ThresholdDefault > 0)
+            {
+                return (roi.ThresholdDefault, "gui.override");
+            }
+
+            if (result?.threshold is double backendThreshold && backendThreshold > 0)
+            {
+                return (backendThreshold, "backend.response");
+            }
+
+            if (roi?.CalibratedThreshold is double calibratedThreshold && calibratedThreshold > 0)
+            {
+                return (calibratedThreshold, "backend.cached");
+            }
+
+            return (0.0, "none");
+        }
+
+        private (bool? IsOk, double Threshold, string Source) ResolveInspectionDecision(InspectionRoiConfig? roi, WorkflowInferResult? result)
+        {
+            var (threshold, source) = ResolveDecisionThreshold(roi, result);
+            if (result == null)
+            {
+                return (null, threshold, source);
+            }
+
+            if (roi?.UseThresholdOverride == true && roi.ThresholdDefault > 0)
+            {
+                return (result.score < threshold, threshold, source);
+            }
+
+            if (!string.IsNullOrWhiteSpace(result.decision))
+            {
+                if (string.Equals(result.decision, "ok", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, threshold, "backend.decision");
+                }
+
+                if (string.Equals(result.decision, "ng", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (false, threshold, "backend.decision");
+                }
+            }
+
+            if (threshold > 0)
+            {
+                return (result.score < threshold, threshold, source);
+            }
+
+            return (null, threshold, source);
+        }
+
+        private static string FormatInspectionDecision(bool? isOk)
+            => isOk.HasValue
+                ? (isOk.Value ? "OK" : "NG")
+                : "UNDECIDED";
+
         private async Task EvaluateRoiAsync(
             InspectionRoiConfig? roi,
             CancellationToken ct,
             bool preserveHeatmapOnFailure = false,
-            bool preserveExistingHeatmapWhenNoHeatmap = false)
+            bool preserveExistingHeatmapWhenNoHeatmap = false,
+            bool updateGlobalBadgeAfterResult = true)
         {
             EnsureRoleRoi();
             if (roi == null || !roi.Enabled)
@@ -5127,7 +5757,19 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return;
             }
 
-            await ActivateCanvasIndexAsync(roi.Index).ConfigureAwait(false);
+            if (updateGlobalBadgeAfterResult)
+            {
+                var roisToReset = _inspectionRois?
+                    .Where(r => r.Enabled)
+                    .ToList();
+                ClearMeasurementResultUi(roisToReset != null && roisToReset.Count > 0
+                    ? roisToReset
+                    : new[] { roi });
+            }
+
+            await ActivateCanvasIndexAsync(
+                roi.Index,
+                suppressSelectionInferenceClear: preserveHeatmapOnFailure || preserveExistingHeatmapWhenNoHeatmap).ConfigureAwait(false);
             _log($"[eval] start -> name='{roi.Name}' idx={roi.Index} modelKey='{roi.ModelKey}'");
 
             var export = await _exportRoiAsync().ConfigureAwait(false);
@@ -5178,17 +5820,98 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             {
                 var previousExport = _lastExport;
                 var previousHeatmapBytes = _lastHeatmapBytes;
-                _lastInferResult = result;
-                InferenceScore = result.score;
-                InferenceThreshold = result.threshold;
 
-                if (result.threshold is double thresholdValue && thresholdValue > 0)
+                byte[]? currentHeatmapBytes = null;
+                if (!string.IsNullOrWhiteSpace(result.heatmap_png_base64))
                 {
-                    LocalThreshold = thresholdValue;
+                    currentHeatmapBytes = Convert.FromBase64String(result.heatmap_png_base64);
                 }
 
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                var decision = ResolveInspectionDecision(roi, result);
+                var decisionThreshold = decision.Threshold;
+                var thresholdSource = decision.Source;
+                bool isNg = decision.IsOk == false;
+
+                _log($"[eval] heatmap idx={roi.Index} received={(currentHeatmapBytes?.Length ?? 0)} score={result.score:0.###} backendDecision='{result.decision}' thr={decisionThreshold:0.###} src={thresholdSource} => {FormatInspectionDecision(decision.IsOk)}");
+
+                var shouldDisplayCurrentHeatmap = isNg && currentHeatmapBytes != null;
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.CheckAccess())
                 {
+                    ApplyInferResultToUi(
+                        result,
+                        roi,
+                        shouldDisplayCurrentHeatmap ? currentHeatmapBytes : null,
+                        export,
+                        decisionThreshold,
+                        isNg,
+                        decision.IsOk);
+                }
+                else
+                {
+                    await dispatcher.InvokeAsync(
+                        () => ApplyInferResultToUi(
+                            result,
+                            roi,
+                            shouldDisplayCurrentHeatmap ? currentHeatmapBytes : null,
+                            export,
+                            decisionThreshold,
+                            isNg,
+                            decision.IsOk),
+                        DispatcherPriority.DataBind).Task.ConfigureAwait(false);
+                }
+
+                if (shouldDisplayCurrentHeatmap)
+                {
+                    await _showHeatmapAsync(export, currentHeatmapBytes!, HeatmapOpacity).ConfigureAwait(false);
+                }
+                else if (preserveExistingHeatmapWhenNoHeatmap && previousExport != null && previousHeatmapBytes != null)
+                {
+                    _lastExport = previousExport;
+                    _lastHeatmapBytes = previousHeatmapBytes;
+                    _log($"[eval] idx={roi.Index} {(isNg ? "returned no NG heatmap" : "is OK")}; preserving previous NG heatmap.");
+                    await _showHeatmapAsync(previousExport, previousHeatmapBytes, HeatmapOpacity).ConfigureAwait(false);
+                }
+                else
+                {
+                    _lastExport = export;
+                    _lastHeatmapBytes = null;
+                    _clearHeatmap();
+                }
+
+                _log($"[eval] done idx={roi.Index} key='{roi.ModelKey}' score={result.score:0.###} backendDecision='{result.decision}' thr={decisionThreshold:0.###} src={thresholdSource} => {FormatInspectionDecision(decision.IsOk)}");
+            }
+
+            void ApplyInferResultToUi(
+                InferResult result,
+                InspectionRoiConfig roi,
+                byte[]? heatmapBytes,
+                RoiExportResult export,
+                double decisionThreshold,
+                bool isNg,
+                bool? decisionOk)
+            {
+                using (SuppressGlobalBadgeUpdates())
+                {
+                    _lastInferResult = result;
+                    InferenceScore = result.score;
+                    InferenceThreshold = result.threshold;
+
+                    if (!roi.UseThresholdOverride
+                        && result.threshold is double backendThresholdForRoi
+                        && backendThresholdForRoi > 0)
+                    {
+                        roi.CalibratedThreshold = backendThresholdForRoi;
+                    }
+
+                    if (decisionThreshold > 0)
+                    {
+                        using (SuppressThresholdHeatmapRefresh())
+                        {
+                            LocalThreshold = decisionThreshold;
+                        }
+                    }
+
                     Regions.Clear();
                     if (result.regions != null)
                     {
@@ -5197,42 +5920,23 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                             Regions.Add(region);
                         }
                     }
-                });
 
-                if (!string.IsNullOrWhiteSpace(result.heatmap_png_base64))
-                {
-                    _lastExport = export;
-                    _lastHeatmapBytes = Convert.FromBase64String(result.heatmap_png_base64);
-                    await _showHeatmapAsync(export, _lastHeatmapBytes, HeatmapOpacity).ConfigureAwait(false);
-                }
-                else
-                {
-                    if (preserveExistingHeatmapWhenNoHeatmap && previousExport != null && previousHeatmapBytes != null)
-                    {
-                        _lastExport = previousExport;
-                        _lastHeatmapBytes = previousHeatmapBytes;
-                        _log($"[eval] idx={roi.Index} returned no heatmap; preserving previous NG heatmap.");
-                    }
-                    else
+                    if (heatmapBytes != null)
                     {
                         _lastExport = export;
-                        _lastHeatmapBytes = null;
-                        _clearHeatmap();
+                        _lastHeatmapBytes = heatmapBytes;
                     }
+
+                    roi.LastScore = result.score;
+                    roi.LastResultOk = decisionOk;
+                    roi.LastEvaluatedAt = DateTime.UtcNow;
+                    OnPropertyChanged(nameof(SelectedInspectionRoi));
                 }
 
-                roi.LastScore = result.score;
-                var decisionThreshold = roi.CalibratedThreshold ?? roi.ThresholdDefault;
-                bool isNg = result.score >= decisionThreshold;
-                if (!string.IsNullOrWhiteSpace(result.decision))
+                if (updateGlobalBadgeAfterResult)
                 {
-                    isNg = string.Equals(result.decision, "ng", StringComparison.OrdinalIgnoreCase);
+                    UpdateGlobalBadge();
                 }
-                roi.LastResultOk = !isNg;
-                roi.LastEvaluatedAt = DateTime.UtcNow;
-                _log($"[eval] done idx={roi.Index} key='{roi.ModelKey}' score={result.score:0.###} thr={decisionThreshold:0.###} => {(isNg ? "NG" : "OK")}");
-                OnPropertyChanged(nameof(SelectedInspectionRoi));
-                UpdateGlobalBadge();
             }
 
             async Task ResetAfterFailureAsync(string message, string caption, string? extraLog = null)
@@ -5247,26 +5951,55 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 else
                 {
                     _log($"[eval] idx={roi.Index} failed; preserving previous NG heatmap.");
+                    if (_lastExport != null && _lastHeatmapBytes != null)
+                    {
+                        await _showHeatmapAsync(_lastExport, _lastHeatmapBytes, HeatmapOpacity).ConfigureAwait(false);
+                    }
                 }
 
                 _lastInferResult = null;
-                InferenceScore = null;
-                InferenceThreshold = null;
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.CheckAccess())
                 {
-                    Regions.Clear();
-                });
-                roi.LastScore = null;
-                roi.LastResultOk = null;
-                roi.LastEvaluatedAt = DateTime.UtcNow;
-                InferenceSummary = $"Inference failed: {message}";
+                    using (SuppressGlobalBadgeUpdates())
+                    {
+                        InferenceScore = null;
+                        InferenceThreshold = null;
+                        Regions.Clear();
+                        roi.LastScore = null;
+                        roi.LastResultOk = null;
+                        roi.LastEvaluatedAt = DateTime.UtcNow;
+                        InferenceSummary = $"Inference failed: {message}";
+                    }
+                }
+                else
+                {
+                    await dispatcher.InvokeAsync(() =>
+                    {
+                        using (SuppressGlobalBadgeUpdates())
+                        {
+                            InferenceScore = null;
+                            InferenceThreshold = null;
+                            Regions.Clear();
+                            roi.LastScore = null;
+                            roi.LastResultOk = null;
+                            roi.LastEvaluatedAt = DateTime.UtcNow;
+                            InferenceSummary = $"Inference failed: {message}";
+                        }
+                    }, DispatcherPriority.DataBind).Task.ConfigureAwait(false);
+                }
+
                 if (!string.IsNullOrWhiteSpace(extraLog))
                 {
                     _log(extraLog);
                 }
                 _log($"[eval] FAILED idx={roi.Index} key='{roi.ModelKey}' -> {message}");
                 await ShowMessageAsync(message, caption);
-                UpdateGlobalBadge();
+                if (updateGlobalBadgeAfterResult)
+                {
+                    UpdateGlobalBadge();
+                }
             }
 
             try
@@ -5294,7 +6027,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                     }
                 }
 
-                var result = await _client.InferAsync(RoleId, resolvedRoiId, MmPerPx, export.PngBytes, inferFileName, export.ShapeJson, ct).ConfigureAwait(false);
+                var result = await _client.InferAsync(RoleId, resolvedRoiId, MmPerPx, export.PngBytes, inferFileName, export.ShapeJson, ct, includeHeatmap: true).ConfigureAwait(false);
                 await ApplyInferResultAsync(result).ConfigureAwait(false);
             }
             catch (BackendMemoryNotFittedException)
@@ -5324,7 +6057,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
                 try
                 {
-                    var retryResult = await _client.InferAsync(RoleId, resolvedRoiId, MmPerPx, export.PngBytes, inferFileName, export.ShapeJson, ct).ConfigureAwait(false);
+                    var retryResult = await _client.InferAsync(RoleId, resolvedRoiId, MmPerPx, export.PngBytes, inferFileName, export.ShapeJson, ct, includeHeatmap: true).ConfigureAwait(false);
                     await ApplyInferResultAsync(retryResult).ConfigureAwait(false);
                 }
                 catch (BackendBadRequestException brex)
@@ -5356,13 +6089,37 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
-        private async Task ActivateCanvasIndexAsync(int index)
+        private async Task ActivateCanvasIndexAsync(int index, bool suppressSelectionInferenceClear = false)
         {
             try
             {
                 _log($"[ui] ActivateCanvasIndexAsync({index})");
-                _activateInspectionIndex?.Invoke(index);
+
+                void Activate()
+                {
+                    if (suppressSelectionInferenceClear)
+                    {
+                        using (SuppressSelectionInferenceClear())
+                        {
+                            _activateInspectionIndex?.Invoke(index);
+                        }
+                    }
+                    else
+                    {
+                        _activateInspectionIndex?.Invoke(index);
+                    }
+                }
+
                 var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
+                {
+                    await dispatcher.InvokeAsync(Activate, DispatcherPriority.Send).Task.ConfigureAwait(false);
+                }
+                else
+                {
+                    Activate();
+                }
+
                 if (dispatcher != null)
                 {
                     await dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render).Task.ConfigureAwait(false);
@@ -5774,7 +6531,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                                 var resolvedRoiId = NormalizeInspectionKey(config.ModelKey, config.Index);
                                 if (!string.Equals(config.ModelKey, resolvedRoiId, StringComparison.Ordinal))
                                 {
-                                    config.ModelKey = resolvedRoiId;
+                                    InvokeOnUi(() => config.ModelKey = resolvedRoiId);
                                 }
 
                                 if (ensuredModels.Add(resolvedRoiId))
@@ -5791,9 +6548,21 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                                     }
                                 }
 
-                                var result = await _client.InferAsync(RoleId, resolvedRoiId, MmPerPx, export.Bytes, export.FileName, export.ShapeJson).ConfigureAwait(false);
+                                var result = await _client.InferAsync(RoleId, resolvedRoiId, MmPerPx, export.Bytes, export.FileName, export.ShapeJson, includeHeatmap: true).ConfigureAwait(false);
 
-                                UpdateHeatmapFromResult(result, config.Index);
+                                var decision = ResolveInspectionDecision(config, result);
+                                var decisionThreshold = decision.Threshold;
+                                var thresholdSource = decision.Source;
+                                _log($"[batch] roi={config.Index} file='{row.FileName}' score={result.score:0.###} backendDecision='{result.decision}' thr={decisionThreshold:0.###} src={thresholdSource} => {FormatInspectionDecision(decision.IsOk)}");
+
+                                if (!config.UseThresholdOverride
+                                    && result.threshold is double backendThresholdForRoi
+                                    && backendThresholdForRoi > 0)
+                                {
+                                    InvokeOnUi(() => config.CalibratedThreshold = backendThresholdForRoi);
+                                }
+
+                                UpdateHeatmapFromResult(result, config.Index, decisionThreshold > 0 ? decisionThreshold : null, decision.IsOk);
 
                                 InvokeOnUi(() =>
                                 {
@@ -5801,26 +6570,19 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                                     TraceBatchHeatmapPlacement("per-roi", config.Index, canvasRect);
                                 });
 
-                                double decisionThreshold = result.threshold
-                                    ?? config.CalibratedThreshold
-                                    ?? config.ThresholdDefault;
-
-                                if (decisionThreshold <= 0 && LocalThreshold > 0)
+                                InvokeOnUi(() =>
                                 {
-                                    decisionThreshold = LocalThreshold;
-                                }
+                                    config.LastScore = result.score;
+                                    config.LastResultOk = decision.IsOk;
+                                    config.LastEvaluatedAt = DateTime.UtcNow;
+                                });
 
-                                bool? roiOk = null;
-                                if (decisionThreshold > 0)
-                                {
-                                    roiOk = result.score <= decisionThreshold;
-                                }
-
-                                SetBatchCellStatus(row, config.Index - 1, roiOk);
+                                SetBatchCellStatus(row, config.Index - 1, decision.IsOk);
                         }
                         catch (BackendCalibrationMissingException ex)
                         {
                             _log($"[batch] ROI{roiIndex} missing calibration for '{row.FileName}': {ex.Message}");
+                            InvokeOnUi(() => config.MarkEvaluated(false, null));
                             UpdateBatchRowStatus(row, roiIndex, BatchCellStatus.Nok);
                         }
                         catch (OperationCanceledException)
@@ -5830,6 +6592,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                         catch (Exception ex)
                         {
                             _log($"[batch] ROI{roiIndex} failed for '{row.FileName}': {ex.Message}");
+                            InvokeOnUi(() => config.MarkEvaluated(false, null));
                             UpdateBatchRowStatus(row, roiIndex, BatchCellStatus.Nok);
                         }
 
@@ -5851,7 +6614,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                     }
 
                     BatchRowOk = ComputeBatchRowOk(row);
-                    GuiLog.Info($"[batch] row result file='{Path.GetFileName(CurrentImagePath ?? string.Empty)}' => {(BatchRowOk == true ? "OK" : "NG")}");
+                    GuiLog.Info($"[batch] row result file='{Path.GetFileName(CurrentImagePath ?? string.Empty)}' ROI1={row.ROI1} ROI2={row.ROI2} ROI3={row.ROI3} ROI4={row.ROI4} => {FormatInspectionDecision(BatchRowOk)}");
 
                     if (BatchRowOk.HasValue)
                     {
@@ -6767,7 +7530,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
                 var stepId = BatchStepId;
 
-                TraceBatch($"[batch-repos] BEGIN row={CurrentRowIndex} file='{fileName}' reason={reason} useCanvas={UseCanvasPlacementForBatchHeatmap}");
+                TraceBatch($"[batch-repos] BEGIN row={CurrentRowIndex} file='{fileName}' reason={reason}");
 
                 TraceBatchInspectionRoisSnapshot("BEFORE");
 
@@ -7203,7 +7966,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             return NormalizeDpiTo96(bmp);
         }
 
-        private static WriteableBitmap ApplyGreenPalette(BitmapSource grayLike, int cutoffPercent)
+        private static WriteableBitmap ApplyRedPalette(BitmapSource grayLike, int cutoffPercent)
         {
             if (grayLike == null)
             {
@@ -7225,7 +7988,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             var grayBuffer = new byte[strideGray * height];
             gray.CopyPixels(grayBuffer, strideGray, 0);
 
-            var output = new WriteableBitmap(width, height, 96, 96, PixelFormats.Pbgra32, null);
+            var output = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
             int strideOut = (width * output.Format.BitsPerPixel + 7) / 8;
             var outBuffer = new byte[strideOut * height];
 
@@ -7251,11 +8014,11 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                     {
                         double t = (value - cutoffByte) / (double)denom;
                         t = Math.Clamp(t, 0.0, 1.0);
-                        t = Math.Pow(t, 0.85);
+                        t = Math.Pow(t, 1.65);
                         byte alpha = (byte)Math.Round(255.0 * t);
-                        outBuffer[offset + 0] = 113;
-                        outBuffer[offset + 1] = 204;
-                        outBuffer[offset + 2] = 46;
+                        outBuffer[offset + 0] = 0;
+                        outBuffer[offset + 1] = 0;
+                        outBuffer[offset + 2] = 255;
                         outBuffer[offset + 3] = alpha;
                     }
                     else
@@ -7411,6 +8174,33 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
+        public ImageSource? GetBatchHeatmapSourceForRoi(int roiIndex)
+        {
+            var clampedIndex = Math.Max(1, Math.Min(4, roiIndex));
+            if (_batchHeatmapBitmapByRoi.TryGetValue(clampedIndex, out var cached))
+            {
+                return cached;
+            }
+
+            if (!_batchHeatmapPngByRoi.TryGetValue(clampedIndex, out var bytes) || bytes.Length == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                var decoded = DecodeImageTo96Dpi(bytes);
+                var bitmap = ApplyRedPalette(decoded, HeatmapCutoffPercent);
+                _batchHeatmapBitmapByRoi[clampedIndex] = bitmap;
+                return bitmap;
+            }
+            catch (Exception ex)
+            {
+                GuiLog.Error($"[batch-hm] GetBatchHeatmapSourceForRoi failed roi={clampedIndex}", ex);
+                return null;
+            }
+        }
+
         public void SetBatchHeatmapForRoi(byte[]? heatmapPngBytes, int roiIndex)
         {
             var clampedIndex = Math.Max(1, Math.Min(4, roiIndex));
@@ -7418,10 +8208,12 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             if (heatmapPngBytes != null && heatmapPngBytes.Length > 0)
             {
                 _batchHeatmapPngByRoi[clampedIndex] = heatmapPngBytes;
+                _batchHeatmapBitmapByRoi.Remove(clampedIndex);
             }
             else
             {
                 _batchHeatmapPngByRoi.Remove(clampedIndex);
+                _batchHeatmapBitmapByRoi.Remove(clampedIndex);
             }
 
             try
@@ -7455,7 +8247,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
-        private void UpdateHeatmapFromResult(WorkflowInferResult result, int roiIndex)
+        private void UpdateHeatmapFromResult(WorkflowInferResult result, int roiIndex, double? decisionThreshold = null, bool? decisionOk = null)
         {
             if (result == null)
             {
@@ -7465,13 +8257,26 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
             try
             {
-                bool hasThreshold = result.threshold.HasValue && result.threshold.Value > 0;
-                bool isNg = hasThreshold && result.score >= result.threshold.Value;
-                if (!string.IsNullOrWhiteSpace(result.decision))
+                var effectiveThreshold = decisionThreshold is double thresholdOverride && thresholdOverride > 0
+                    ? thresholdOverride
+                    : result.threshold;
+                bool hasThreshold = effectiveThreshold.HasValue && effectiveThreshold.Value > 0;
+                bool hasDecision = !string.IsNullOrWhiteSpace(result.decision);
+                bool isNg;
+                if (decisionOk.HasValue)
                 {
-                    isNg = string.Equals(result.decision, "ng", StringComparison.OrdinalIgnoreCase);
+                    isNg = !decisionOk.Value;
                 }
-                if (hasThreshold && !isNg)
+                else
+                {
+                    isNg = hasThreshold && result.score >= effectiveThreshold!.Value;
+                    if (!hasThreshold && !string.IsNullOrWhiteSpace(result.decision))
+                    {
+                        isNg = string.Equals(result.decision, "ng", StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+
+                if ((hasThreshold || hasDecision || decisionOk.HasValue) && !isNg)
                 {
                     InvokeOnUi(() => SetBatchHeatmapForRoi(null, roiIndex));
                     return;
@@ -7525,7 +8330,11 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             try
             {
                 var decoded = DecodeImageTo96Dpi(_lastHeatmapPngBytes!);
-                _lastHeatmapBitmap = ApplyGreenPalette(decoded, HeatmapCutoffPercent);
+                _lastHeatmapBitmap = ApplyRedPalette(decoded, HeatmapCutoffPercent);
+                if (BatchHeatmapRoiIndex > 0)
+                {
+                    _batchHeatmapBitmapByRoi[BatchHeatmapRoiIndex] = _lastHeatmapBitmap;
+                }
                 BatchHeatmapSource = _lastHeatmapBitmap;
                 OnPropertyChanged(nameof(BatchHeatmapSource));
                 LogImg("hm:decoded96", decoded);
@@ -7545,6 +8354,9 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             _lastHeatmapBitmap = null;
             _lastHeatmapPngBytes = null;
             _batchHeatmapPngByRoi.Clear();
+            _batchHeatmapBitmapByRoi.Clear();
+            OnPropertyChanged(nameof(BatchHeatmapSource));
+            OnPropertyChanged(nameof(BatchHeatmapRoiIndex));
         }
 
         private Task<(byte[] Bytes, string FileName, string ShapeJson)> ExportRoiFromMatAsync(
@@ -7651,7 +8463,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return;
             }
 
-            double thr = LocalThreshold > 0 ? LocalThreshold : (InferenceThreshold ?? 0);
+            var (thr, source) = ResolveDecisionThreshold(SelectedInspectionRoi, _lastInferResult);
             var sb = new StringBuilder();
             sb.AppendFormat("Score={0:0.###}", InferenceScore.Value);
             if (InferenceThreshold.HasValue)
@@ -7660,9 +8472,11 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
             if (thr > 0)
             {
-                sb.AppendFormat(" LocalThr={0:0.###}", thr);
-                sb.Append(InferenceScore.Value > thr ? " → NG" : " → OK");
+                sb.AppendFormat(" EffectiveThr={0:0.###} ({1})", thr, source);
             }
+
+            var decision = ResolveInspectionDecision(SelectedInspectionRoi, _lastInferResult);
+            sb.Append($" -> {FormatInspectionDecision(decision.IsOk)}");
             InferenceSummary = sb.ToString();
         }
 
@@ -7728,6 +8542,53 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
             _hasCalibrateEndpoint = await _client.SupportsEndpointAsync("calibrate_ng").ConfigureAwait(false);
             return _hasCalibrateEndpoint.Value;
+        }
+
+        private void ClearMeasurementResultUi(IEnumerable<InspectionRoiConfig> rois)
+        {
+            try
+            {
+                using (SuppressGlobalBadgeUpdates())
+                {
+                    foreach (var roi in rois.Where(r => r != null))
+                    {
+                        roi.LastScore = null;
+                        roi.LastResultOk = null;
+                        roi.LastEvaluatedAt = null;
+                    }
+                }
+
+                ClearGlobalBadge();
+            }
+            catch
+            {
+                // ignore badge reset errors
+            }
+        }
+
+        private void ClearGlobalBadge()
+        {
+            try
+            {
+                if (Application.Current?.Dispatcher == null)
+                {
+                    _updateGlobalBadge(null);
+                    return;
+                }
+
+                if (Application.Current.Dispatcher.CheckAccess())
+                {
+                    _updateGlobalBadge(null);
+                }
+                else
+                {
+                    Application.Current.Dispatcher.BeginInvoke(new Action(() => _updateGlobalBadge(null)));
+                }
+            }
+            catch
+            {
+                // ignore badge errors
+            }
         }
 
         private void UpdateGlobalBadge()
@@ -8035,6 +8896,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             _batchBaselineM1 = null;
             _batchBaselineM2 = null;
             ClearBaselines();
+            ClearBatchHeatmap();
             CurrentRowIndex = Math.Max(1, rowIndex1Based);
             CurrentImagePath = imagePath;
             _currentBatchFile = Path.GetFileName(imagePath);

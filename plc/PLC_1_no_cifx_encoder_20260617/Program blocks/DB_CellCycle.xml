@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Blocks.GlobalDB ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Static">
+    <Member Name="StartCycle" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="StopCycle" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="ResetCycle" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="SimulateRobot" Datatype="Bool">
+      <StartValue>TRUE</StartValue>
+    </Member>
+    <Member Name="EnableGripperOutput" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="HoldReleaseAtDone" Datatype="Bool">
+      <StartValue>TRUE</StartValue>
+    </Member>
+    <Member Name="GripTime" Datatype="Time">
+      <StartValue>T#500MS</StartValue>
+    </Member>
+    <Member Name="ReleaseTime" Datatype="Time">
+      <StartValue>T#700MS</StartValue>
+    </Member>
+    <Member Name="RobotMoveTimeout" Datatype="Time">
+      <StartValue>T#30S</StartValue>
+    </Member>
+    <Member Name="VisionTimeout" Datatype="Time">
+      <StartValue>T#90S</StartValue>
+    </Member>
+    <Member Name="SimRobotDelay" Datatype="Time">
+      <StartValue>T#1S</StartValue>
+    </Member>
+    <Member Name="Active" Datatype="Bool" />
+    <Member Name="Done" Datatype="Bool" />
+    <Member Name="Error" Datatype="Bool" />
+    <Member Name="State" Datatype="UInt" />
+    <Member Name="ErrorCode" Datatype="UInt" />
+    <Member Name="CycleCounter" Datatype="UDInt" />
+    <Member Name="LastState" Datatype="UInt" />
+    <Member Name="StateChangeCounter" Datatype="UDInt" />
+    <Member Name="PrevStartCycle" Datatype="Bool" />
+    <Member Name="RobotCmdGoPickup" Datatype="Bool" />
+    <Member Name="RobotCmdGoTable" Datatype="Bool" />
+    <Member Name="RobotCmdClearTable" Datatype="Bool" />
+    <Member Name="RobotCmdGoTablePick" Datatype="Bool" />
+    <Member Name="RobotCmdGoReturn" Datatype="Bool" />
+    <Member Name="RobotAtPickup" Datatype="Bool" />
+    <Member Name="RobotAtTable" Datatype="Bool" />
+    <Member Name="RobotClearTable" Datatype="Bool" />
+    <Member Name="RobotAtTablePick" Datatype="Bool" />
+    <Member Name="RobotAtReturn" Datatype="Bool" />
+    <Member Name="RobotFault" Datatype="Bool" />
+    <Member Name="GripperReleaseCmd" Datatype="Bool" />
+    <Member Name="GripperReleaseOutput" Datatype="Bool" />
+    <Member Name="AutoCamStartPulse" Datatype="Bool" />
+    <Member Name="AutoCamWasActive" Datatype="Bool" />
+    <Member Name="VisionActive" Datatype="Bool" />
+    <Member Name="VisionFinishedOK" Datatype="Bool" />
+    <Member Name="VisionError" Datatype="Bool" />
+    <Member Name="VisionStep" Datatype="USInt" />
+    <Member Name="VisionShotIndex" Datatype="USInt" />
+    <Member Name="EncoderDeg" Datatype="Real" />
+    <Member Name="T_Grip" Datatype="TON_TIME" Version="1.0" />
+    <Member Name="T_Release" Datatype="TON_TIME" Version="1.0" />
+    <Member Name="T_RobotMove" Datatype="TON_TIME" Version="1.0" />
+    <Member Name="T_Vision" Datatype="TON_TIME" Version="1.0" />
+    <Member Name="T_SimRobot" Datatype="TON_TIME" Version="1.0" />
+  </Section>
+</Sections></Interface>
+      <MemoryLayout>Standard</MemoryLayout>
+      <Name>DB_CellCycle</Name>
+      <Namespace />
+      <Number>160</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text>Cell cycle state and robot handshake DB.</Text>
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text>Cell cycle</Text>
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Blocks.GlobalDB>
+</Document>

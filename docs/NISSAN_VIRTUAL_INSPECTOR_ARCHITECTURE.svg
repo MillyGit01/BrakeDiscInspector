@@ -1,0 +1,333 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120">
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#16803c"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#f97316"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#7c3aed"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#17324d" flood-opacity="0.12"/>
+    </filter>
+    <style>
+      .title { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 31px; font-weight: 800; fill: #10233f; letter-spacing: .5px; }
+      .subtitle { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 18px; font-weight: 700; fill: #27548a; letter-spacing: .4px; }
+      .section-title { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 16px; font-weight: 800; fill: #18324f; }
+      .box-title { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 14px; font-weight: 800; text-anchor: middle; }
+      .box-subtitle { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 11px; font-weight: 700; text-anchor: middle; opacity: .85; }
+      .body { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 12px; fill: #162033; }
+      .small { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 10.5px; fill: #20324a; }
+      .tiny { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 9.5px; fill: #20324a; }
+      .label { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 11px; font-weight: 800; }
+      .port { font-family: Segoe UI, Calibri, Arial, sans-serif; font-size: 10px; font-weight: 700; }
+      .muted { fill: #60708a; }
+      .line-blue { stroke: #2563eb; stroke-width: 2.2; fill: none; marker-end: url(#arrow-blue); }
+      .line-blue-both { stroke: #2563eb; stroke-width: 2.2; fill: none; marker-start: url(#arrow-blue); marker-end: url(#arrow-blue); }
+      .line-green { stroke: #16803c; stroke-width: 2.2; fill: none; marker-end: url(#arrow-green); }
+      .line-green-both { stroke: #16803c; stroke-width: 2.2; fill: none; marker-start: url(#arrow-green); marker-end: url(#arrow-green); }
+      .line-orange-both { stroke: #f97316; stroke-width: 2.2; fill: none; marker-start: url(#arrow-orange); marker-end: url(#arrow-orange); }
+      .line-purple-both { stroke: #7c3aed; stroke-width: 2.2; fill: none; marker-start: url(#arrow-purple); marker-end: url(#arrow-purple); }
+      .dash { stroke-dasharray: 7 7; }
+      .card { fill: #ffffff; stroke-width: 2; rx: 10; filter: url(#shadow); }
+      .mini { fill: #ffffff; stroke: #d5deea; stroke-width: 1.2; rx: 8; }
+      .icon { font-family: Segoe UI Symbol, Segoe UI, Calibri, Arial, sans-serif; font-size: 34px; font-weight: 700; text-anchor: middle; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1600" height="1120" fill="#fbfdff"/>
+  <text x="800" y="44" text-anchor="middle" class="title">NISSAN VIRTUAL INSPECTOR - ARQUITECTURA ACTUAL</text>
+  <text x="800" y="73" text-anchor="middle" class="subtitle">PLATAFORMA LOCAL DE INSPECCION INDUSTRIAL CON GUI WPF + BACKEND IA</text>
+
+  <!-- Main service row -->
+  <g id="plant">
+    <rect x="25" y="105" width="170" height="335" class="card" stroke="#2e8b57"/>
+    <text x="110" y="132" class="box-title" fill="#1f7a3a">PLANTA / CELDA</text>
+    <rect x="42" y="148" width="136" height="110" class="mini"/>
+    <text x="110" y="168" class="box-subtitle" fill="#1f7a3a">EQUIPOS</text>
+    <text x="110" y="207" class="icon" fill="#1f7a3a">R</text>
+    <text x="55" y="279" class="body">- Mesa giratoria</text>
+    <text x="55" y="299" class="body">- Robot + pinza</text>
+    <text x="55" y="319" class="body">- Iluminacion</text>
+    <text x="55" y="339" class="body">- Encoder / sensores</text>
+    <text x="55" y="359" class="body">- Piezas a inspeccionar</text>
+    <text x="110" y="414" class="port" text-anchor="middle" fill="#1f7a3a">I/O industrial</text>
+  </g>
+
+  <g id="plc">
+    <rect x="230" y="105" width="165" height="335" class="card" stroke="#22a048"/>
+    <text x="312.5" y="132" class="box-title" fill="#157a37">SERVICIO PLC</text>
+    <text x="312.5" y="150" class="box-subtitle" fill="#157a37">Siemens S7-1200</text>
+    <rect x="280" y="170" width="65" height="55" fill="#e9f8ed" stroke="#22a048" rx="7"/>
+    <text x="312.5" y="205" class="icon" fill="#157a37" font-size="30">PLC</text>
+    <text x="247" y="254" class="body">- S7.NetPlus</text>
+    <text x="247" y="276" class="body">- DB150 PC -> PLC</text>
+    <text x="247" y="298" class="body">- DB151 PLC -> PC</text>
+    <text x="247" y="320" class="body">- Estado, busy, OK/NG</text>
+    <text x="247" y="342" class="body">- Modo Emulating</text>
+    <rect x="266" y="393" width="93" height="28" fill="#e9f8ed" stroke="#22a048" rx="8"/>
+    <text x="312.5" y="412" class="port" text-anchor="middle" fill="#157a37">IP configurable</text>
+  </g>
+
+  <g id="camera">
+    <rect x="430" y="105" width="180" height="335" class="card" stroke="#2f73d9"/>
+    <text x="520" y="132" class="box-title" fill="#1d5cba">SERVICIO CAMARA</text>
+    <text x="520" y="150" class="box-subtitle" fill="#1d5cba">GigE Vision / Folder</text>
+    <rect x="481" y="171" width="78" height="54" fill="#eef5ff" stroke="#2f73d9" rx="10"/>
+    <circle cx="520" cy="198" r="18" fill="#b9d5ff" stroke="#2f73d9" stroke-width="3"/>
+    <circle cx="520" cy="198" r="8" fill="#2f73d9"/>
+    <text x="448" y="254" class="body">- FLIR Blackfly S mono</text>
+    <text x="448" y="276" class="body">- Spinnaker trigger SW</text>
+    <text x="448" y="298" class="body">- Folder provider</text>
+    <text x="448" y="320" class="body">- Cognex placeholder</text>
+    <text x="448" y="342" class="body">- Captura a PNG</text>
+    <rect x="466" y="393" width="108" height="28" fill="#eef5ff" stroke="#2f73d9" rx="8"/>
+    <text x="520" y="412" class="port" text-anchor="middle" fill="#1d5cba">GigE / SDK</text>
+  </g>
+
+  <g id="gui">
+    <rect x="645" y="105" width="240" height="335" class="card" stroke="#7c3aed"/>
+    <text x="765" y="132" class="box-title" fill="#6d28d9">GUI / ORQUESTADOR</text>
+    <text x="765" y="150" class="box-subtitle" fill="#6d28d9">WPF .NET 8</text>
+    <rect x="725" y="172" width="80" height="50" fill="#f4eeff" stroke="#7c3aed" rx="8"/>
+    <rect x="738" y="184" width="54" height="28" fill="#ffffff" stroke="#7c3aed"/>
+    <line x1="765" y1="222" x2="765" y2="235" stroke="#7c3aed" stroke-width="3"/>
+    <line x1="746" y1="235" x2="784" y2="235" stroke="#7c3aed" stroke-width="3"/>
+    <text x="664" y="254" class="body">- Layouts y recetas</text>
+    <text x="664" y="276" class="body">- Canvas, ROI y miniaturas</text>
+    <text x="664" y="298" class="body">- Master alignment</text>
+    <text x="664" y="320" class="body">- Batch inspection</text>
+    <text x="664" y="342" class="body">- Comms PLC/camara</text>
+    <text x="664" y="364" class="body">- Auto-start backend</text>
+    <rect x="704" y="393" width="122" height="28" fill="#f4eeff" stroke="#7c3aed" rx="8"/>
+    <text x="765" y="412" class="port" text-anchor="middle" fill="#6d28d9">App escritorio</text>
+  </g>
+
+  <g id="backend">
+    <rect x="920" y="105" width="180" height="335" class="card" stroke="#f97316"/>
+    <text x="1010" y="132" class="box-title" fill="#ea580c">BACKEND</text>
+    <text x="1010" y="150" class="box-subtitle" fill="#ea580c">FastAPI Python</text>
+    <circle cx="1010" cy="199" r="34" fill="#fff3e8" stroke="#f97316" stroke-width="3"/>
+    <text x="1010" y="211" class="icon" fill="#ea580c">API</text>
+    <text x="938" y="254" class="body">- /health</text>
+    <text x="938" y="276" class="body">- /fit_ok</text>
+    <text x="938" y="298" class="body">- /calibrate_dataset</text>
+    <text x="938" y="320" class="body">- /infer</text>
+    <text x="938" y="342" class="body">- /datasets/*</text>
+    <text x="938" y="364" class="body">- JSONL diagnostics</text>
+    <rect x="962" y="393" width="96" height="28" fill="#fff3e8" stroke="#f97316" rx="8"/>
+    <text x="1010" y="412" class="port" text-anchor="middle" fill="#ea580c">puerto 8000</text>
+  </g>
+
+  <g id="ai">
+    <rect x="1135" y="105" width="180" height="335" class="card" stroke="#f59e0b"/>
+    <text x="1225" y="132" class="box-title" fill="#d97706">SERVICIO IA</text>
+    <text x="1225" y="150" class="box-subtitle" fill="#d97706">PatchCore + DINOv2</text>
+    <rect x="1193" y="170" width="64" height="58" fill="#fff8e5" stroke="#f59e0b" rx="9"/>
+    <path d="M1209 191 h32 M1209 207 h32 M1215 181 v42 M1235 181 v42" stroke="#d97706" stroke-width="3"/>
+    <text x="1153" y="254" class="body">- Embeddings DINOv2</text>
+    <text x="1153" y="276" class="body">- PatchCore memory</text>
+    <text x="1153" y="298" class="body">- FAISS index</text>
+    <text x="1153" y="320" class="body">- Score anomaly</text>
+    <text x="1153" y="342" class="body">- Threshold calib.</text>
+    <text x="1153" y="364" class="body">- Heatmap rojo NG</text>
+    <rect x="1174" y="393" width="102" height="28" fill="#fff8e5" stroke="#f59e0b" rx="8"/>
+    <text x="1225" y="412" class="port" text-anchor="middle" fill="#d97706">CUDA si existe</text>
+  </g>
+
+  <g id="data">
+    <rect x="1350" y="105" width="220" height="335" class="card" stroke="#2563eb"/>
+    <text x="1460" y="132" class="box-title" fill="#1d4ed8">DATOS Y TRAZABILIDAD</text>
+    <text x="1460" y="150" class="box-subtitle" fill="#1d4ed8">Layouts, datasets, modelos</text>
+    <ellipse cx="1460" cy="178" rx="42" ry="13" fill="#eaf2ff" stroke="#2563eb" stroke-width="3"/>
+    <rect x="1418" y="178" width="84" height="48" fill="#eaf2ff" stroke="#2563eb" stroke-width="3"/>
+    <ellipse cx="1460" cy="226" rx="42" ry="13" fill="#eaf2ff" stroke="#2563eb" stroke-width="3"/>
+    <text x="1369" y="254" class="body">- Recipes / layouts</text>
+    <text x="1369" y="276" class="body">- Datasets OK/NG</text>
+    <text x="1369" y="298" class="body">- .npz + .faiss + calib</text>
+    <text x="1369" y="320" class="body">- App settings usuario</text>
+    <text x="1369" y="342" class="body">- Logs GUI/backend</text>
+    <text x="1369" y="364" class="body">- Capturas de camara</text>
+    <rect x="1400" y="393" width="120" height="28" fill="#eaf2ff" stroke="#2563eb" rx="8"/>
+    <text x="1460" y="412" class="port" text-anchor="middle" fill="#1d4ed8">disco local / WSL</text>
+  </g>
+
+  <!-- Connections -->
+  <line x1="195" y1="255" x2="230" y2="255" class="line-green-both"/>
+  <text x="212" y="239" class="label" text-anchor="middle" fill="#16803c">I/O</text>
+
+  <path d="M395 228 C430 210 430 210 430 228" class="line-green-both"/>
+  <text x="414" y="197" class="label" text-anchor="middle" fill="#16803c">trigger</text>
+
+  <line x1="610" y1="252" x2="645" y2="252" class="line-blue"/>
+  <text x="627" y="236" class="label" text-anchor="middle" fill="#2563eb">imagen</text>
+
+  <path d="M395 318 C500 470 610 470 705 440" class="line-green-both dash"/>
+  <text x="548" y="468" class="label" text-anchor="middle" fill="#16803c">S7 DB150/DB151</text>
+
+  <line x1="885" y1="246" x2="920" y2="246" class="line-orange-both"/>
+  <text x="903" y="229" class="label" text-anchor="middle" fill="#f97316">HTTP</text>
+  <text x="903" y="264" class="tiny" text-anchor="middle">JSON + PNG</text>
+
+  <line x1="1100" y1="246" x2="1135" y2="246" class="line-orange-both"/>
+  <text x="1118" y="229" class="label" text-anchor="middle" fill="#f97316">infer</text>
+  <text x="1118" y="264" class="tiny" text-anchor="middle">score/heatmap</text>
+
+  <line x1="1315" y1="246" x2="1350" y2="246" class="line-blue-both"/>
+  <text x="1332" y="229" class="label" text-anchor="middle" fill="#2563eb">persist</text>
+
+  <line x1="785" y1="440" x2="785" y2="500" class="line-purple-both dash"/>
+  <text x="847" y="476" class="label" fill="#7c3aed">eventos UI</text>
+
+  <line x1="1010" y1="440" x2="1010" y2="500" class="line-orange-both dash"/>
+  <text x="1055" y="476" class="label" fill="#f97316">REST local</text>
+
+  <line x1="1460" y1="440" x2="1460" y2="500" class="line-blue-both dash"/>
+  <text x="1508" y="476" class="label" fill="#2563eb">archivos</text>
+
+  <line x1="92" y1="472" x2="1510" y2="472" stroke="#8a9bb2" stroke-width="2" stroke-dasharray="8 8"/>
+  <text x="765" y="462" class="small muted" text-anchor="middle">COMUNICACION LOCAL: S7 / GIGE / HTTP REST / SISTEMA DE ARCHIVOS</text>
+
+  <!-- WPF frontend band -->
+  <rect x="260" y="505" width="1080" height="130" fill="#ffffff" stroke="#14a3b8" stroke-width="2.2" rx="12" filter="url(#shadow)"/>
+  <text x="800" y="532" class="section-title" text-anchor="middle" fill="#0e7490">FRONTEND WPF - OPERACION Y CONFIGURACION</text>
+
+  <g class="small" text-anchor="middle">
+    <text x="355" y="575" class="icon" fill="#0e7490">L</text>
+    <text x="355" y="606">Layouts</text>
+    <text x="485" y="575" class="icon" fill="#0e7490">R</text>
+    <text x="485" y="606">ROI / Masters</text>
+    <text x="625" y="575" class="icon" fill="#0e7490">B</text>
+    <text x="625" y="606">Batch</text>
+    <text x="765" y="575" class="icon" fill="#0e7490">D</text>
+    <text x="765" y="606">Datasets</text>
+    <text x="905" y="575" class="icon" fill="#0e7490">H</text>
+    <text x="905" y="606">Heatmaps</text>
+    <text x="1045" y="575" class="icon" fill="#0e7490">C</text>
+    <text x="1045" y="606">Comms</text>
+    <text x="1185" y="575" class="icon" fill="#0e7490">G</text>
+    <text x="1185" y="606">Logs / Setup</text>
+  </g>
+
+  <!-- Legend -->
+  <rect x="1370" y="505" width="200" height="130" fill="#ffffff" stroke="#b8c3d1" stroke-width="1.5" rx="10"/>
+  <text x="1470" y="530" class="section-title" text-anchor="middle">LEYENDA</text>
+  <line x1="1392" y1="553" x2="1435" y2="553" class="line-green"/>
+  <text x="1445" y="557" class="tiny">Industrial I/O / S7</text>
+  <line x1="1392" y1="575" x2="1435" y2="575" class="line-blue"/>
+  <text x="1445" y="579" class="tiny">Imagenes / datos</text>
+  <line x1="1392" y1="597" x2="1435" y2="597" class="line-orange-both"/>
+  <text x="1445" y="601" class="tiny">HTTP / IA</text>
+  <line x1="1392" y1="619" x2="1435" y2="619" class="line-purple-both"/>
+  <text x="1445" y="623" class="tiny">Eventos GUI</text>
+
+  <!-- Responsibility cards -->
+  <text x="800" y="683" text-anchor="middle" class="subtitle">RESPONSABILIDAD DE CADA COMPONENTE</text>
+
+  <g>
+    <rect x="25" y="708" width="210" height="125" class="card" stroke="#2e8b57"/>
+    <text x="130" y="733" class="box-title" fill="#1f7a3a">CELDA</text>
+    <text x="45" y="761" class="small">Pieza, mesa, robot, pinza,</text>
+    <text x="45" y="779" class="small">encoder, sensores y</text>
+    <text x="45" y="797" class="small">elementos de iluminacion.</text>
+  </g>
+
+  <g>
+    <rect x="255" y="708" width="210" height="125" class="card" stroke="#22a048"/>
+    <text x="360" y="733" class="box-title" fill="#157a37">PLC</text>
+    <text x="275" y="761" class="small">Handshake de ciclo, bits</text>
+    <text x="275" y="779" class="small">OK/NG, busy, error, reset</text>
+    <text x="275" y="797" class="small">y modo Emulating.</text>
+  </g>
+
+  <g>
+    <rect x="485" y="708" width="210" height="125" class="card" stroke="#2f73d9"/>
+    <text x="590" y="733" class="box-title" fill="#1d5cba">CAMARA</text>
+    <text x="505" y="761" class="small">Adquisicion desde FLIR,</text>
+    <text x="505" y="779" class="small">Folder o futuro Cognex.</text>
+    <text x="505" y="797" class="small">Entrega imagen al GUI.</text>
+  </g>
+
+  <g>
+    <rect x="715" y="708" width="210" height="125" class="card" stroke="#7c3aed"/>
+    <text x="820" y="733" class="box-title" fill="#6d28d9">GUI WPF</text>
+    <text x="735" y="761" class="small">Fuente de verdad de ROI,</text>
+    <text x="735" y="779" class="small">layouts, crop canonico,</text>
+    <text x="735" y="797" class="small">batch y visualizacion.</text>
+  </g>
+
+  <g>
+    <rect x="945" y="708" width="210" height="125" class="card" stroke="#f97316"/>
+    <text x="1050" y="733" class="box-title" fill="#ea580c">BACKEND</text>
+    <text x="965" y="761" class="small">Fuente de verdad de</text>
+    <text x="965" y="779" class="small">datasets, modelos, calib.</text>
+    <text x="965" y="797" class="small">y respuestas de inferencia.</text>
+  </g>
+
+  <g>
+    <rect x="1175" y="708" width="210" height="125" class="card" stroke="#f59e0b"/>
+    <text x="1280" y="733" class="box-title" fill="#d97706">IA</text>
+    <text x="1195" y="761" class="small">PatchCore sobre DINOv2,</text>
+    <text x="1195" y="779" class="small">FAISS, score, threshold</text>
+    <text x="1195" y="797" class="small">y heatmap de defectos.</text>
+  </g>
+
+  <g>
+    <rect x="1405" y="708" width="165" height="125" class="card" stroke="#2563eb"/>
+    <text x="1487.5" y="733" class="box-title" fill="#1d4ed8">DATOS</text>
+    <text x="1424" y="761" class="small">Recetas, capturas,</text>
+    <text x="1424" y="779" class="small">modelos, logs y</text>
+    <text x="1424" y="797" class="small">trazabilidad.</text>
+  </g>
+
+  <!-- Characteristics -->
+  <rect x="25" y="875" width="1545" height="190" fill="#ffffff" stroke="#d7e0eb" stroke-width="1.4" rx="12"/>
+  <text x="800" y="907" text-anchor="middle" class="subtitle">CARACTERISTICAS CLAVE</text>
+
+  <g>
+    <rect x="55" y="930" width="275" height="105" fill="#ffffff" stroke="#e0e7f0" rx="8"/>
+    <text x="80" y="962" class="icon" fill="#1d4ed8" text-anchor="start">M</text>
+    <text x="125" y="956" class="section-title">MODULAR</text>
+    <text x="125" y="981" class="small">PLC, camara, GUI, backend e IA</text>
+    <text x="125" y="999" class="small">pueden evolucionar por separado.</text>
+  </g>
+
+  <g>
+    <rect x="355" y="930" width="275" height="105" fill="#ffffff" stroke="#e0e7f0" rx="8"/>
+    <text x="380" y="962" class="icon" fill="#16803c" text-anchor="start">T</text>
+    <text x="425" y="956" class="section-title">TRAZABLE</text>
+    <text x="425" y="981" class="small">Layouts, datasets, resultados</text>
+    <text x="425" y="999" class="small">y logs quedan correlacionados.</text>
+  </g>
+
+  <g>
+    <rect x="655" y="930" width="275" height="105" fill="#ffffff" stroke="#e0e7f0" rx="8"/>
+    <text x="680" y="962" class="icon" fill="#f97316" text-anchor="start">G</text>
+    <text x="725" y="956" class="section-title">GPU READY</text>
+    <text x="725" y="981" class="small">Usa CUDA si esta disponible;</text>
+    <text x="725" y="999" class="small">puede caer a CPU para pruebas.</text>
+  </g>
+
+  <g>
+    <rect x="955" y="930" width="275" height="105" fill="#ffffff" stroke="#e0e7f0" rx="8"/>
+    <text x="980" y="962" class="icon" fill="#7c3aed" text-anchor="start">A</text>
+    <text x="1025" y="956" class="section-title">AGNOSTICO HW</text>
+    <text x="1025" y="981" class="small">Folder, FLIR, PLC real o</text>
+    <text x="1025" y="999" class="small">Emulating para desarrollo.</text>
+  </g>
+
+  <g>
+    <rect x="1255" y="930" width="285" height="105" fill="#ffffff" stroke="#e0e7f0" rx="8"/>
+    <text x="1280" y="962" class="icon" fill="#0e7490" text-anchor="start">P</text>
+    <text x="1325" y="956" class="section-title">PREPARADO PARA CELDA</text>
+    <text x="1325" y="981" class="small">Handshake PLC, trigger camara,</text>
+    <text x="1325" y="999" class="small">robot/ciclo y resultados OK/NG.</text>
+  </g>
+
+  <text x="800" y="1092" class="tiny muted" text-anchor="middle">Fuente: docs/ARCHITECTURE.md, docs/COMMS.md, docs/ROI_AND_HEATMAP_FLOW.md y codigo actual del repositorio.</text>
+</svg>

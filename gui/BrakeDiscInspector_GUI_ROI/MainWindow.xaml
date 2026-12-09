@@ -9,9 +9,10 @@
         xmlns:workflow="clr-namespace:BrakeDiscInspector_GUI_ROI.Workflow"
         xmlns:conv="clr-namespace:BrakeDiscInspector_GUI_ROI.Converters"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         x:Class="BrakeDiscInspector_GUI_ROI.MainWindow"
         x:Name="RootWindow"
-        Title="BrakeDiscInspector"
+        Title="NISSAN Virtual Inspector"
         WindowState="Maximized"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BrushAppBackground}"
@@ -25,21 +26,35 @@
         <conv:BoolToBrushConverter x:Key="BoolToBrush" />
         <conv:BatchCellStatusToBrushConverter x:Key="BatchCellStatusToBrush" />
         <conv:RoiPanelModeToVisibilityConverter x:Key="RoiPanelModeToVisibility" />
-        <conv:NavKeyEqualsConverter x:Key="NavKeyEquals" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <SolidColorBrush x:Key="BrushAppBackground" Color="{DynamicResource {x:Static SystemColors.ControlColorKey}}" />
-        <SolidColorBrush x:Key="LeftNavSelectedForeground"
-                         Color="{DynamicResource {x:Static SystemColors.ControlLightColorKey}}" />
+        <SolidColorBrush x:Key="BrushAppBackground" Color="#FFF3F3F3" />
+
+        <SolidColorBrush x:Key="CanvasOverlayPanelBrush" Color="#8FFFFFFF" />
+        <SolidColorBrush x:Key="CanvasOverlayBorderBrush" Color="#22000000" />
+        <SolidColorBrush x:Key="CanvasOverlayButtonBrush" Color="#28FFFFFF" />
+        <SolidColorBrush x:Key="CanvasOverlayButtonHoverBrush" Color="#4DFFFFFF" />
+        <SolidColorBrush x:Key="CanvasOverlayButtonPressedBrush" Color="#66000000" />
+        <SolidColorBrush x:Key="CanvasOverlayInkBrush" Color="#FF111111" />
+        <SolidColorBrush x:Key="CanvasOverlayTrackBrush" Color="#7A000000" />
+        <SolidColorBrush x:Key="CanvasOverlayTrackFillBrush" Color="#E6111111" />
+        <sys:Double x:Key="Presentation.ThumbnailPanelMinHeight">150</sys:Double>
+        <sys:Double x:Key="Presentation.ThumbnailStripHeight">104</sys:Double>
+        <sys:Double x:Key="Presentation.ThumbnailItemWidth">100</sys:Double>
+        <sys:Double x:Key="Presentation.ThumbnailItemHeight">80</sys:Double>
+        <sys:Double x:Key="Presentation.ThumbnailImageHeight">58</sys:Double>
+        <sys:Double x:Key="Presentation.ThumbnailFontSize">11</sys:Double>
+        <sys:Double x:Key="Presentation.OpenFolderButtonHeight">38</sys:Double>
+        <sys:Double x:Key="Presentation.OpenFolderButtonMinWidth">140</sys:Double>
 
         <ControlTemplate x:Key="HudVisibilityToggleTemplate" TargetType="{x:Type ToggleButton}">
-            <Grid Width="46" Height="24" SnapsToDevicePixels="True">
+            <Grid Width="{TemplateBinding Width}" Height="{TemplateBinding Height}" SnapsToDevicePixels="True">
                 <Border x:Name="SwitchTrack"
-                        CornerRadius="12"
+                        CornerRadius="5.5"
                         Background="#80555555"/>
                 <Ellipse x:Name="SwitchKnob"
-                         Width="18"
-                         Height="18"
-                         Margin="3"
+                         Width="7"
+                         Height="7"
+                         Margin="2"
                          Fill="White"
                          Stroke="#33000000"
                          StrokeThickness="1"
@@ -61,43 +76,12 @@
             </ControlTemplate.Triggers>
         </ControlTemplate>
 
-        <DropShadowEffect x:Key="LeftNavSelectedShadow"
-                          ShadowDepth="0"
-                          BlurRadius="8"
-                          Opacity="0.28"
-                          Color="{DynamicResource {x:Static SystemColors.ControlDarkColorKey}}" />
-
-        <DropShadowEffect x:Key="LeftNavHoverShadow"
-                          ShadowDepth="0"
-                          BlurRadius="12"
-                          Opacity="0.35"
-                          Color="{DynamicResource {x:Static SystemColors.ControlDarkColorKey}}" />
-
-        <Style x:Key="TitleTextStyle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Header}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.WindowTitle}" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-        </Style>
-        <Style x:Key="HeaderTextStyle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Header}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.SectionTitle}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-        </Style>
-        <Style x:Key="LabelTextStyle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.ControlLabel}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-        </Style>
-        <Style TargetType="TextBlock" BasedOn="{StaticResource LabelTextStyle}" />
-
-        <ControlTemplate x:Key="ThemedUiButtonTemplate" TargetType="{x:Type ui:Button}">
+        <ControlTemplate x:Key="CanvasOverlayButtonTemplate" TargetType="{x:Type ui:Button}">
             <Border x:Name="ButtonRoot"
                     Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="6"
+                    CornerRadius="5"
                     SnapsToDevicePixels="True">
                 <ContentPresenter Margin="{TemplateBinding Padding}"
                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -107,12 +91,11 @@
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="ButtonRoot" Property="Background" Value="{DynamicResource UI.Brush.ButtonBackgroundHover}" />
-                    <Setter TargetName="ButtonRoot" Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
+                    <Setter TargetName="ButtonRoot" Property="Background" Value="{StaticResource CanvasOverlayButtonHoverBrush}" />
+                    <Setter TargetName="ButtonRoot" Property="BorderBrush" Value="#44000000" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter TargetName="ButtonRoot" Property="Background" Value="{DynamicResource UI.Brush.Accent}" />
-                    <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ButtonForeground}" />
+                    <Setter TargetName="ButtonRoot" Property="Background" Value="{StaticResource CanvasOverlayButtonPressedBrush}" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter TargetName="ButtonRoot" Property="Opacity" Value="0.45" />
@@ -120,304 +103,81 @@
             </ControlTemplate.Triggers>
         </ControlTemplate>
 
-        <Style x:Key="AppButtonStyle" TargetType="{x:Type ui:Button}">
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ButtonForeground}" />
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.ButtonText}" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Template" Value="{StaticResource ThemedUiButtonTemplate}" />
+        <Style x:Key="CanvasOverlayIconButtonStyle"
+               TargetType="{x:Type ui:Button}"
+               BasedOn="{StaticResource IconOnlyButtonStyle}">
+            <Setter Property="Background" Value="{StaticResource CanvasOverlayButtonBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource CanvasOverlayInkBrush}" />
+            <Setter Property="BorderBrush" Value="#26000000" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="0" />
             <Setter Property="Effect" Value="{x:Null}" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackgroundHover}" />
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect BlurRadius="12" ShadowDepth="0" Opacity="0.35"
-                                              Color="{DynamicResource {x:Static SystemColors.ControlDarkColorKey}}" />
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
+            <Setter Property="Template" Value="{StaticResource CanvasOverlayButtonTemplate}" />
         </Style>
-        <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource AppButtonStyle}" />
 
-        <Style x:Key="IconTextButtonStyle" TargetType="{x:Type ui:Button}">
-            <Setter Property="Height" Value="40" />
-            <Setter Property="Padding" Value="12,6" />
-            <Setter Property="Margin" Value="0,0,8,8" />
-            <Setter Property="Appearance" Value="Secondary" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ButtonForeground}" />
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.ButtonText}" />
-            <Setter Property="Effect" Value="{x:Null}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Template" Value="{StaticResource ThemedUiButtonTemplate}" />
-            <Setter Property="ToolTipService.ShowDuration" Value="30000" />
-            <Setter Property="ContentTemplate">
+        <Style x:Key="CanvasOverlaySliderStyle" TargetType="{x:Type Slider}">
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Template">
                 <Setter.Value>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="{Binding RelativeSource={RelativeSource AncestorType=ui:Button}, Path=Tag}" FontSize="16" Margin="0,0,8,0" />
-                            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </DataTemplate>
+                    <ControlTemplate TargetType="{x:Type Slider}">
+                        <Grid Height="{TemplateBinding Height}"
+                              MinWidth="{TemplateBinding MinWidth}"
+                              SnapsToDevicePixels="True">
+                            <Border Height="5"
+                                    VerticalAlignment="Center"
+                                    CornerRadius="2.5"
+                                    Background="{StaticResource CanvasOverlayTrackBrush}" />
+                            <Track x:Name="PART_Track"
+                                   VerticalAlignment="Center"
+                                   IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}"
+                                                  Focusable="False"
+                                                  IsTabStop="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                <Border Height="5"
+                                                        CornerRadius="2.5"
+                                                        Background="{StaticResource CanvasOverlayTrackFillBrush}" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}"
+                                                  Focusable="False"
+                                                  IsTabStop="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                <Border Height="5"
+                                                        CornerRadius="2.5"
+                                                        Background="Transparent" />
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="13"
+                                           Height="13">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="{x:Type Thumb}">
+                                                <Border Width="13"
+                                                        Height="13"
+                                                        CornerRadius="6.5"
+                                                        Background="{StaticResource CanvasOverlayTrackFillBrush}"
+                                                        BorderBrush="#CCFFFFFF"
+                                                        BorderThickness="1" />
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackgroundHover}" />
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect ShadowDepth="0" BlurRadius="12" Opacity="0.35"
-                                              Color="{DynamicResource {x:Static SystemColors.ControlDarkColorKey}}" />
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
         </Style>
 
-        <Style x:Key="IconOnlyButtonStyle" TargetType="{x:Type ui:Button}">
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="36" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="8,0,0,0" />
-            <Setter Property="Appearance" Value="Secondary" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ButtonForeground}" />
-            <Setter Property="Effect" Value="{x:Null}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Template" Value="{StaticResource ThemedUiButtonTemplate}" />
-            <Setter Property="ToolTipService.ShowDuration" Value="30000" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackgroundHover}" />
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect ShadowDepth="0" BlurRadius="12" Opacity="0.35"
-                                              Color="{DynamicResource {x:Static SystemColors.ControlDarkColorKey}}" />
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="IconOnlyButton" TargetType="{x:Type ui:Button}"
-               BasedOn="{StaticResource IconOnlyButtonStyle}" />
-
-        <Style x:Key="LeftNavButtonStyle" TargetType="{x:Type ui:Button}">
-            <Setter Property="Appearance" Value="Secondary" />
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.ButtonText}" />
-            <Setter Property="Height" Value="48" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ButtonForeground}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource UI.Brush.ButtonForeground}" />
-            <Setter Property="Effect" Value="{x:Null}" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Template" Value="{StaticResource ThemedUiButtonTemplate}" />
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="Margin" Value="0,0,0,8" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackground}" />
-                    <Setter Property="Effect" Value="{StaticResource LeftNavHoverShadow}" />
-                </Trigger>
-
-                <DataTrigger Value="True">
-                    <DataTrigger.Binding>
-                        <MultiBinding Converter="{StaticResource NavKeyEquals}">
-                            <Binding RelativeSource="{RelativeSource AncestorType={x:Type Window}}"
-                                     Path="SelectedLeftNavKey" />
-                            <Binding RelativeSource="{RelativeSource Self}"
-                                     Path="(local:NavSelection.Key)" />
-                        </MultiBinding>
-                    </DataTrigger.Binding>
-                    <Setter Property="Effect" Value="{StaticResource LeftNavSelectedShadow}" />
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackgroundHover}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="LayoutPanelButtonStyle"
-               TargetType="{x:Type ui:Button}"
-               BasedOn="{StaticResource AppButtonStyle}">
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackground}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Effect" Value="{x:Null}" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackgroundHover}" />
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect BlurRadius="12"
-                                              ShadowDepth="0"
-                                              Opacity="0.35"
-                                              Color="{DynamicResource {x:Static SystemColors.ControlDarkColorKey}}" />
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="LayoutIconTextButtonStyle"
-               TargetType="{x:Type ui:Button}"
-               BasedOn="{StaticResource IconTextButtonStyle}">
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackground}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Effect" Value="{x:Null}" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ButtonBackgroundHover}" />
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect BlurRadius="12"
-                                              ShadowDepth="0"
-                                              Opacity="0.35"
-                                              Color="{DynamicResource {x:Static SystemColors.ControlDarkColorKey}}" />
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="CommsSectionStyle" TargetType="{x:Type GroupBox}">
-            <Setter Property="Margin" Value="0,0,0,12"/>
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}"/>
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.ControlText}"/>
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}"/>
-        </Style>
-
-        <Style x:Key="CommsFieldLabelStyle" TargetType="{x:Type TextBlock}">
-            <Setter Property="Margin" Value="0,0,0,4"/>
-            <Setter Property="Opacity" Value="0.72"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}"/>
-        </Style>
-
-        <Style x:Key="CommsStatusTileStyle" TargetType="{x:Type Border}">
-            <Setter Property="Padding" Value="12,10"/>
-            <Setter Property="Margin" Value="0,0,8,8"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-
-        <Style x:Key="CommsIoItemStyle" TargetType="{x:Type Border}">
-            <Setter Property="Width" Value="300"/>
-            <Setter Property="Margin" Value="0,0,8,8"/>
-            <Setter Property="Padding" Value="8,6"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-
-        <Style TargetType="TextBox">
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.ControlText}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CaretBrush" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="SelectionBrush" Value="{DynamicResource UI.Brush.Accent}" />
-            <Setter Property="SelectionOpacity" Value="0.35" />
-            <Setter Property="Padding" Value="4,2" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.ControlText}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="4,2" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-        <Style TargetType="ComboBoxItem">
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="Padding" Value="6,4" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}" />
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style TargetType="CheckBox">
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.CheckBox}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-        </Style>
-        <Style TargetType="ListBox">
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-        </Style>
-        <Style TargetType="ListBoxItem">
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="Padding" Value="4,2" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}" />
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style TargetType="DataGrid">
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-            <Setter Property="GridLinesVisibility" Value="Horizontal" />
-            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-            <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-            <Setter Property="RowBackground" Value="{DynamicResource UI.Brush.ControlBackground}" />
-            <Setter Property="AlternatingRowBackground" Value="{DynamicResource UI.Brush.ControlBackgroundHover}" />
-        </Style>
-        <Style TargetType="DataGridCell">
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.ControlBackground}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-        </Style>
-        <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="{DynamicResource UI.Brush.Surface}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource UI.Brush.ControlBorder}" />
-        </Style>
-        <Style TargetType="{x:Type ui:ToggleSwitch}"
-               BasedOn="{StaticResource {x:Type ui:ToggleSwitch}}">
-            <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
-            <Setter Property="FontSize" Value="{DynamicResource UI.FontSize.CheckBox}" />
-            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
-        </Style>
-
-        <Style TargetType="{x:Type GroupBox}" BasedOn="{StaticResource CardGroupBoxStyle}">
-        </Style>
     </Window.Resources>
 
     <Window.InputBindings>
@@ -435,17 +195,17 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="NavColumn" Width="220" MinWidth="180" />
-            <ColumnDefinition x:Name="SidePanelColumn" Width="520" MinWidth="420" />
+            <ColumnDefinition x:Name="NavColumn" Width="220" MinWidth="150" MaxWidth="220" />
+            <ColumnDefinition x:Name="SidePanelColumn" Width="480" MinWidth="320" MaxWidth="520" />
             <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" MinWidth="1220" />
+            <ColumnDefinition x:Name="ViewerColumn" Width="*" MinWidth="360" />
         </Grid.ColumnDefinitions>
 
         <!-- ===== Top bar ===== -->
         <Border Grid.Row="0"
                 Grid.Column="0"
-                Background="{DynamicResource BrushAppBackground}"
-                BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
+                Background="{DynamicResource UI.Brush.NavBackground}"
+                BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
                 BorderThickness="0,0,0,1"
                 Padding="0"
                 SnapsToDevicePixels="True"
@@ -457,7 +217,8 @@
                 </Grid.RowDefinitions>
 
                 <!-- Logo recuperado (centrado bajo los botones, mismo ancho 203) -->
-                <StackPanel Grid.Row="1"
+                <StackPanel x:Name="NavLogoHost"
+                            Grid.Row="1"
                             Width="203"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Top"
@@ -480,37 +241,47 @@
                 Grid.Row="0"
                 Grid.Column="1"
                 Grid.ColumnSpan="3"
-                Padding="0,0,16,0"
-                Background="{DynamicResource BrushAppBackground}"
-                BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
+                Padding="16,0,16,0"
+                Background="{DynamicResource UI.Brush.TopBarBackground}"
+                BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
                 BorderThickness="0,0,0,1">
-            <Grid Margin="0,0,0,-1">
+            <Grid MinHeight="76" Margin="0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Title (left) -->
-                <!-- Viewbox DownOnly keeps the title from overflowing into the button area on narrow widths -->
-                <Viewbox Grid.Column="0"
-                         Stretch="Uniform"
-                         StretchDirection="DownOnly"
-                         HorizontalAlignment="Left"
-                         VerticalAlignment="Center"
-                         Margin="0,0,12,0">
-                    <TextBlock Text="Part Inspector"
-                               FontFamily="Candara Light"
-                               FontSize="65"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource UI.Brush.Foreground}" Height="78" Width="408" Margin="0,0,0,-20"/>
-                </Viewbox>
+                <StackPanel Grid.Column="0"
+                            Orientation="Vertical"
+                            VerticalAlignment="Center"
+                            Margin="0,0,16,0">
+                    <TextBlock x:Name="WindowTitleText"
+                               Text="NISSAN Virtual Inspector"
+                               FontFamily="{DynamicResource UI.FontFamily.Header}"
+                               FontSize="26"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource UI.Brush.Foreground}" />
+                    <TextBlock x:Name="WindowSubtitleText"
+                               Text="Inspection console"
+                               FontFamily="{DynamicResource UI.FontFamily.Body}"
+                               FontSize="12"
+                               Foreground="{DynamicResource UI.Brush.ForegroundMuted}"
+                               Margin="1,2,0,0" />
+                </StackPanel>
 
                 <!-- Buttons (right) -->
                 <StackPanel Grid.Column="1"
                             Orientation="Horizontal"
-                            VerticalAlignment="Top"
+                            VerticalAlignment="Center"
                             HorizontalAlignment="Right"
-                            Margin="0,6,8,0">
+                            Margin="0">
+                    <ui:ToggleSwitch x:Name="CompactModeSwitch"
+                                     Content="Compact mode"
+                                     IsChecked="{Binding IsCompactModeEnabled, Mode=TwoWay, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                     ToolTip="Use compact canvas controls for TV presentations"
+                                     Margin="0,0,12,0"
+                                     VerticalAlignment="Center"/>
 
                     <ui:Button x:Name="SetupGuiButton"
                                Style="{StaticResource AppButtonStyle}"
@@ -554,8 +325,8 @@
                Closed="GuiSetupPopup_Closed"
                AllowsTransparency="True"
                PopupAnimation="Fade">
-            <Border Background="{DynamicResource BrushAppBackground}"
-                    BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
+            <Border Background="{DynamicResource UI.Brush.Surface}"
+                    BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="16"
@@ -698,7 +469,7 @@
                                          TextAlignment="Center"
                                          Text="{Binding ElementName=ButtonTextFontSizeSlider, Path=Value, StringFormat=F0}"/>
                             </Grid>
-                            <Grid>
+                            <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="160"/>
                                     <ColumnDefinition Width="*"/>
@@ -716,6 +487,24 @@
                                          TextAlignment="Center"
                                          Text="{Binding ElementName=CheckBoxFontSizeSlider, Path=Value, StringFormat=F0}"/>
                             </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="160"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="70"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="OK/NG Details" VerticalAlignment="Center"/>
+                                <Slider x:Name="DiskStatusDetailsFontSizeSlider"
+                                        Grid.Column="1"
+                                        Tag="UI.FontSize.DiskStatusDetails"
+                                        Minimum="8"
+                                        Maximum="22"
+                                        ValueChanged="FontSizeSlider_ValueChanged"/>
+                                <TextBox Grid.Column="2"
+                                         IsReadOnly="True"
+                                         TextAlignment="Center"
+                                         Text="{Binding ElementName=DiskStatusDetailsFontSizeSlider, Path=Value, StringFormat=F0}"/>
+                            </Grid>
                         </StackPanel>
 
                         <TextBlock Text="Colors" Style="{StaticResource HeaderTextStyle}" Margin="0,0,0,8"/>
@@ -729,7 +518,7 @@
                                 <TextBox x:Name="ForegroundColorBox" Grid.Column="1" Tag="UI.Brush.Foreground" Visibility="Collapsed" LostFocus="ColorTextBox_LostFocus"/>
                                 <ui:Button x:Name="ForegroundColorButton" Grid.Column="1" Tag="UI.Brush.Foreground" Click="ColorPickerButton_Click" HorizontalContentAlignment="Stretch" Padding="6,4">
                                     <DockPanel LastChildFill="True">
-                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Fill="{DynamicResource UI.Brush.Foreground}" Margin="0,0,8,0"/>
+                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource UI.Brush.ControlBorder}" Fill="{DynamicResource UI.Brush.Foreground}" Margin="0,0,8,0"/>
                                         <TextBlock Text="{Binding Text, ElementName=ForegroundColorBox}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
                                 </ui:Button>
@@ -743,7 +532,7 @@
                                 <TextBox x:Name="AccentColorBox" Grid.Column="1" Tag="UI.Brush.Accent" Visibility="Collapsed" LostFocus="ColorTextBox_LostFocus"/>
                                 <ui:Button x:Name="AccentColorButton" Grid.Column="1" Tag="UI.Brush.Accent" Click="ColorPickerButton_Click" HorizontalContentAlignment="Stretch" Padding="6,4">
                                     <DockPanel LastChildFill="True">
-                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Fill="{DynamicResource UI.Brush.Accent}" Margin="0,0,8,0"/>
+                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource UI.Brush.ControlBorder}" Fill="{DynamicResource UI.Brush.Accent}" Margin="0,0,8,0"/>
                                         <TextBlock Text="{Binding Text, ElementName=AccentColorBox}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
                                 </ui:Button>
@@ -757,7 +546,7 @@
                                 <TextBox x:Name="ButtonBackgroundColorBox" Grid.Column="1" Tag="UI.Brush.ButtonBackground" Visibility="Collapsed" LostFocus="ColorTextBox_LostFocus"/>
                                 <ui:Button x:Name="ButtonBackgroundColorButton" Grid.Column="1" Tag="UI.Brush.ButtonBackground" Click="ColorPickerButton_Click" HorizontalContentAlignment="Stretch" Padding="6,4">
                                     <DockPanel LastChildFill="True">
-                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Fill="{DynamicResource UI.Brush.ButtonBackground}" Margin="0,0,8,0"/>
+                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource UI.Brush.ControlBorder}" Fill="{DynamicResource UI.Brush.ButtonBackground}" Margin="0,0,8,0"/>
                                         <TextBlock Text="{Binding Text, ElementName=ButtonBackgroundColorBox}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
                                 </ui:Button>
@@ -771,7 +560,7 @@
                                 <TextBox x:Name="ButtonHoverBackgroundColorBox" Grid.Column="1" Tag="UI.Brush.ButtonBackgroundHover" Visibility="Collapsed" LostFocus="ColorTextBox_LostFocus"/>
                                 <ui:Button x:Name="ButtonHoverBackgroundColorButton" Grid.Column="1" Tag="UI.Brush.ButtonBackgroundHover" Click="ColorPickerButton_Click" HorizontalContentAlignment="Stretch" Padding="6,4">
                                     <DockPanel LastChildFill="True">
-                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Fill="{DynamicResource UI.Brush.ButtonBackgroundHover}" Margin="0,0,8,0"/>
+                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource UI.Brush.ControlBorder}" Fill="{DynamicResource UI.Brush.ButtonBackgroundHover}" Margin="0,0,8,0"/>
                                         <TextBlock Text="{Binding Text, ElementName=ButtonHoverBackgroundColorBox}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
                                 </ui:Button>
@@ -785,7 +574,7 @@
                                 <TextBox x:Name="ButtonForegroundColorBox" Grid.Column="1" Tag="UI.Brush.ButtonForeground" Visibility="Collapsed" LostFocus="ColorTextBox_LostFocus"/>
                                 <ui:Button x:Name="ButtonForegroundColorButton" Grid.Column="1" Tag="UI.Brush.ButtonForeground" Click="ColorPickerButton_Click" HorizontalContentAlignment="Stretch" Padding="6,4">
                                     <DockPanel LastChildFill="True">
-                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Fill="{DynamicResource UI.Brush.ButtonForeground}" Margin="0,0,8,0"/>
+                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource UI.Brush.ControlBorder}" Fill="{DynamicResource UI.Brush.ButtonForeground}" Margin="0,0,8,0"/>
                                         <TextBlock Text="{Binding Text, ElementName=ButtonForegroundColorBox}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
                                 </ui:Button>
@@ -799,7 +588,7 @@
                                 <TextBox x:Name="GroupHeaderForegroundColorBox" Grid.Column="1" Tag="UI.Brush.GroupHeaderForeground" Visibility="Collapsed" LostFocus="ColorTextBox_LostFocus"/>
                                 <ui:Button x:Name="GroupHeaderForegroundColorButton" Grid.Column="1" Tag="UI.Brush.GroupHeaderForeground" Click="ColorPickerButton_Click" HorizontalContentAlignment="Stretch" Padding="6,4">
                                     <DockPanel LastChildFill="True">
-                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Fill="{DynamicResource UI.Brush.GroupHeaderForeground}" Margin="0,0,8,0"/>
+                                        <Rectangle DockPanel.Dock="Left" Width="24" Height="24" Stroke="{DynamicResource UI.Brush.ControlBorder}" Fill="{DynamicResource UI.Brush.GroupHeaderForeground}" Margin="0,0,8,0"/>
                                         <TextBlock Text="{Binding Text, ElementName=GroupHeaderForegroundColorBox}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
                                 </ui:Button>
@@ -875,7 +664,8 @@
         </Popup>
 
         <!-- ===== Side Panel Host ===== -->
-        <Grid Grid.Row="1" Grid.Column="1" x:Name="SidePanelHost" Margin="0">
+        <Grid Grid.Row="1" Grid.Column="1" x:Name="SidePanelHost" Margin="0"
+              Background="{DynamicResource UI.Brush.NavBackground}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -885,7 +675,7 @@
                        Grid.Row="0"
                        Style="{StaticResource HeaderTextStyle}"
                        FontSize="20"
-                       Margin="8,8,8,4"
+                       Margin="12,12,12,6"
                        Visibility="Collapsed"/>
 
             <ScrollViewer x:Name="LayoutSetupPanel"
@@ -917,11 +707,31 @@
                     <ui:ToggleSwitch Content="{DynamicResource LayoutAutosave}"
                                      IsChecked="{Binding LayoutAutosaveEnabled, Mode=TwoWay, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                      Margin="20,10,0,8"/>
-                    <GroupBox Header="{DynamicResource Layouts}" Width="441" DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Margin="0,20,0,120" HorizontalAlignment="Center">
+                    <GroupBox Header="Recipe" MaxWidth="441" Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                              DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}">
+                        <Grid Margin="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Recipe number" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                <TextBox Text="{Binding LayoutRecipeNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Lighting" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                <TextBox Text="{Binding LayoutLightingNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                        </Grid>
+                    </GroupBox>
+                    <GroupBox Header="{DynamicResource Layouts}" MaxWidth="441" DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Margin="0,20,0,120" HorizontalAlignment="Stretch">
                         <StackPanel>
                             <ListBox ItemsSource="{Binding LayoutProfiles.Profiles}"
+                                     Style="{StaticResource CompactListBoxStyle}"
                                      SelectedItem="{Binding LayoutProfiles.SelectedProfile}"
-                                     Height="240" SelectionChanged="ListBox_SelectionChanged">
+                                     Height="158"
+                                     SelectionChanged="ListBox_SelectionChanged">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
@@ -1006,7 +816,7 @@
                                                 <ColumnDefinition/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="Shape:" VerticalAlignment="Top" Height="18" HorizontalAlignment="Left" Grid.ColumnSpan="3" Margin="4,6,0,0"/>
-                                            <ComboBox x:Name="ComboMasterRoiShape" Grid.Column="2" Margin="55,0,28,0" Width="135">
+                                            <ComboBox x:Name="ComboMasterRoiShape" Grid.Column="2" Margin="55,0,28,0" Width="135" Style="{StaticResource CompactComboBoxStyle}">
                                                 <ComboBoxItem Content="Rectangle"/>
                                                 <ComboBoxItem Content="Circle"/>
                                                 <ComboBoxItem Content="Annulus"/>
@@ -1019,7 +829,7 @@
                                                 <ColumnDefinition/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="Type:" VerticalAlignment="Center" Margin="0,0,8,0" Height="19" Grid.ColumnSpan="2"/>
-                                            <ComboBox x:Name="ComboMasterRoiRole" Grid.Column="2" RenderTransformOrigin="0.521,0.527" HorizontalAlignment="Left" Width="135" Height="37" Margin="1,0,0,0" SelectionChanged="MasterRole_SelectionChanged"/>
+                                            <ComboBox x:Name="ComboMasterRoiRole" Grid.Column="2" RenderTransformOrigin="0.521,0.527" HorizontalAlignment="Left" Width="135" Style="{StaticResource CompactComboBoxStyle}" Margin="1,0,0,0" SelectionChanged="MasterRole_SelectionChanged"/>
                                         </Grid>
                                         <WrapPanel Width="140" RenderTransformOrigin="0.515,0.547" HorizontalAlignment="Right" Margin="75,0,0,0">
                                             <ui:Button x:Name="BtnEditM1"
@@ -1056,7 +866,7 @@
                                                 <ColumnDefinition/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="Shape:" VerticalAlignment="Center" Margin="0,0,8,0" Height="17"/>
-                                            <ComboBox x:Name="ComboM2Shape" Grid.Column="1" HorizontalAlignment="Center" Width="135" VerticalAlignment="Center" Height="35">
+                                            <ComboBox x:Name="ComboM2Shape" Grid.Column="1" HorizontalAlignment="Center" Width="135" VerticalAlignment="Center" Style="{StaticResource CompactComboBoxStyle}">
                                                 <ComboBoxItem Content="Rectangle"/>
                                                 <ComboBoxItem Content="Circle"/>
                                                 <ComboBoxItem Content="Annulus"/>
@@ -1068,7 +878,7 @@
                                                 <ColumnDefinition/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="Type:" VerticalAlignment="Center" Margin="0,0,8,0" Height="19"/>
-                                            <ComboBox x:Name="ComboM2Role" Grid.Column="1" Margin="10,0,0,0" Height="37" HorizontalAlignment="Left" Width="135" SelectionChanged="MasterRole_SelectionChanged"/>
+                                            <ComboBox x:Name="ComboM2Role" Grid.Column="1" Margin="10,0,0,0" HorizontalAlignment="Left" Width="135" Style="{StaticResource CompactComboBoxStyle}" SelectionChanged="MasterRole_SelectionChanged"/>
                                         </Grid>
                                         <WrapPanel Width="124" HorizontalAlignment="Right" Margin="60,7,0,0">
                                             <ui:Button x:Name="BtnEditM2"
@@ -1168,8 +978,9 @@
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Width="195">
                                             <TextBlock Text="Feature:" VerticalAlignment="Center" Margin="0,0,8,0" HorizontalAlignment="Left"/>
                                             <ComboBox x:Name="ComboFeature" Width="138"
+                                                      Style="{StaticResource CompactComboBoxStyle}"
                                                       SelectedValuePath="Content"
-                                                      SelectedValue="{Binding AnalyzeFeatureM1, Mode=TwoWay}" Height="37">
+                                                      SelectedValue="{Binding AnalyzeFeatureM1, Mode=TwoWay}">
                                                 <ComboBoxItem Content="auto"/>
                                                 <ComboBoxItem Content="sift"/>
                                                 <ComboBoxItem Content="orb"/>
@@ -1194,8 +1005,9 @@
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
                                             <TextBlock Text="Feature:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <ComboBox x:Name="ComboFeatureM2" Width="138"
+                                                      Style="{StaticResource CompactComboBoxStyle}"
                                                       SelectedValuePath="Content"
-                                                      SelectedValue="{Binding AnalyzeFeatureM2, Mode=TwoWay}" Height="37">
+                                                      SelectedValue="{Binding AnalyzeFeatureM2, Mode=TwoWay}">
                                                 <ComboBoxItem Content="auto"/>
                                                 <ComboBoxItem Content="sift"/>
                                                 <ComboBoxItem Content="orb"/>
@@ -1248,10 +1060,11 @@
                                         <TextBlock Text="Inspection 1" Width="95" VerticalAlignment="Center"/>
                                         <ComboBox x:Name="CmbShapeInspection1"
                                               Width="80"
+                                              Style="{StaticResource CompactComboBoxStyle}"
                                               Tag="1"
                                               ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                               SelectedItem="{Binding DataContext.InspectionRois[0].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
-                                              SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0" Padding="0,3,5,3" UseLayoutRounding="False"/>
+                                              SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0" UseLayoutRounding="False"/>
                                         <ui:Button x:Name="BtnCreateInspection1"
                                                Margin="4,0,0,0"
                                                Style="{StaticResource IconOnlyButton}"
@@ -1375,10 +1188,11 @@
                                         <TextBlock Text="Inspection 2" Width="95" VerticalAlignment="Center"/>
                                         <ComboBox x:Name="CmbShapeInspection2"
                                           Width="80"
+                                          Style="{StaticResource CompactComboBoxStyle}"
                                           Tag="2"
                                           ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                           SelectedItem="{Binding DataContext.InspectionRois[1].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
-                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0" Padding="0,3,5,3"/>
+                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0"/>
                                         <ui:Button x:Name="BtnCreateInspection2"
                                            Margin="4,0,0,0"
                                            Style="{StaticResource IconOnlyButton}"
@@ -1502,10 +1316,11 @@
                                         <TextBlock Text="Inspection 3" Width="95" VerticalAlignment="Center"/>
                                         <ComboBox x:Name="CmbShapeInspection3"
                                           Width="80"
+                                          Style="{StaticResource CompactComboBoxStyle}"
                                           Tag="3"
                                           ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                           SelectedItem="{Binding DataContext.InspectionRois[2].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
-                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0" Padding="0,3,5,3"/>
+                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0"/>
                                         <ui:Button x:Name="BtnCreateInspection3"
                                            Margin="4,0,0,0"
                                            Style="{StaticResource IconOnlyButton}"
@@ -1629,10 +1444,11 @@
                                         <TextBlock Text="Inspection 4" Width="95" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                                         <ComboBox x:Name="CmbShapeInspection4"
                                           Width="80"
+                                          Style="{StaticResource CompactComboBoxStyle}"
                                           Tag="4"
                                           ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                           SelectedItem="{Binding DataContext.InspectionRois[3].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
-                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0" Padding="0,3,5,3"/>
+                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0"/>
                                         <ui:Button x:Name="BtnCreateInspection4"
                                            Margin="4,0,0,0"
                                            Style="{StaticResource IconOnlyButton}"
@@ -1953,7 +1769,7 @@
             </Grid>
 
             <ScrollViewer x:Name="CommsPanel" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" d:Visibility="Collapsed">
-                <Grid Margin="12" x:Name="CommsRoot">
+                <Grid Margin="12" x:Name="CommsRoot" Loaded="CommsRoot_Loaded">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -1961,7 +1777,7 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <GroupBox Grid.Row="0" Header="Connection" Style="{StaticResource CommsSectionStyle}">
+                    <GroupBox Grid.Row="1" Header="Connection" Style="{StaticResource CommsSectionStyle}" Visibility="Collapsed">
                         <Grid Margin="12">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -1975,23 +1791,49 @@
                             </Grid.ColumnDefinitions>
 
                             <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CommsStatusTileStyle}">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.PlugConnected24}" FontSize="16" Margin="0,0,6,0"/>
-                                        <TextBlock Text="PLC" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.PlugConnected24}" FontSize="16" Margin="0,0,6,0"/>
+                                            <TextBlock Text="PLC" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding ConnectionStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     </StackPanel>
-                                    <TextBlock Text="{Binding ConnectionStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
+                                    <Border Grid.Column="1"
+                                            Width="40"
+                                            Height="18"
+                                            CornerRadius="5"
+                                            VerticalAlignment="Top"
+                                            Background="{Binding PlcConnectionIndicatorBrush}"
+                                            ToolTip="{Binding PlcConnectionIndicatorText}"/>
+                                </Grid>
                             </Border>
 
                             <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource CommsStatusTileStyle}">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Camera24}" FontSize="16" Margin="0,0,6,0"/>
-                                        <TextBlock Text="Camera" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Camera24}" FontSize="16" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Camera" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding CameraStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     </StackPanel>
-                                    <TextBlock Text="{Binding CameraStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                </StackPanel>
+                                    <Border Grid.Column="1"
+                                            Width="40"
+                                            Height="18"
+                                            CornerRadius="5"
+                                            VerticalAlignment="Top"
+                                            Background="{Binding CameraConnectionIndicatorBrush}"
+                                            ToolTip="{Binding CameraConnectionIndicatorText}"/>
+                                </Grid>
                             </Border>
 
                             <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource CommsStatusTileStyle}">
@@ -2025,6 +1867,14 @@
                                            Tag="{x:Static ui:SymbolRegular.Record24}"
                                            Content="AutoCam1 360"
                                            Command="{Binding StartAutoCam1Command}"/>
+                                <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.Target24}"
+                                           Content="Set origin"
+                                           Command="{Binding SetOriginCommand}"/>
+                                <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.ArrowClockwise24}"
+                                           Content="Origin"
+                                           Command="{Binding GoOriginCommand}"/>
                             </WrapPanel>
 
                             <TextBlock Grid.Row="4"
@@ -2036,7 +1886,7 @@
                         </Grid>
                     </GroupBox>
 
-                    <Grid Grid.Row="1">
+                    <Grid Grid.Row="2" Visibility="Collapsed">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -2118,6 +1968,8 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -2125,19 +1977,49 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <StackPanel Grid.Row="0" Grid.Column="0">
+                                <StackPanel Grid.Row="0" Grid.ColumnSpan="3">
+                                    <TextBlock Text="Configured cameras" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                    <ListBox ItemsSource="{Binding LayoutCameras}"
+                                             Style="{StaticResource CompactListBoxStyle}"
+                                             SelectedItem="{Binding SelectedCamera, Mode=TwoWay}"
+                                             DisplayMemberPath="DisplayName"
+                                             Height="68"
+                                             Margin="0,4,0,8"/>
+                                    <WrapPanel HorizontalAlignment="Right">
+                                        <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                   Tag="{x:Static ui:SymbolRegular.Add24}"
+                                                   Content="Add camera"
+                                                   Command="{Binding AddCameraCommand}"/>
+                                        <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                   Tag="{x:Static ui:SymbolRegular.Delete24}"
+                                                   Content="Remove"
+                                                   Command="{Binding RemoveCameraCommand}"/>
+                                    </WrapPanel>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,12,0,0">
                                     <TextBlock Text="Provider" Style="{StaticResource CommsFieldLabelStyle}"/>
                                     <ComboBox MinWidth="160"
                                               ItemsSource="{Binding CameraProviders}"
                                               SelectedItem="{Binding CameraProvider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                 </StackPanel>
 
-                                <StackPanel Grid.Row="0" Grid.Column="2" VerticalAlignment="Bottom">
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,12,0,0">
+                                    <TextBlock Text="Alias" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                    <TextBox Text="{Binding CameraAlias, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,0,0">
+                                    <TextBlock Text="Serial number" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                    <TextBox Text="{Binding CameraSerialNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,10,0,0" VerticalAlignment="Bottom">
                                     <ui:ToggleSwitch Content="Auto inspect"
                                                      IsChecked="{Binding AutoRunInspection, Mode=TwoWay}"/>
                                 </StackPanel>
 
-                                <Grid Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0"
+                                <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,10,0,0"
                                       IsEnabled="{Binding IsCameraSourceEditable}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
@@ -2150,7 +2032,7 @@
                                                IsEnabled="{Binding IsFolderCameraProvider}"
                                                Command="{Binding BrowseCameraSourceCommand}"/>
                                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                        <TextBlock Text="Source" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        <TextBlock Text="Source folder" Style="{StaticResource CommsFieldLabelStyle}"/>
                                         <TextBox IsReadOnly="{Binding IsFolderCameraProvider}"
                                                  Text="{Binding CameraSource, UpdateSourceTrigger=PropertyChanged}"
                                                  ToolTip="{Binding CameraSourceDisplay}"/>
@@ -2163,12 +2045,14 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,10,0,0">
-                                    <TextBlock Text="Output folder" Style="{StaticResource CommsFieldLabelStyle}"/>
-                                    <TextBox Text="{Binding CameraOutputDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                                <StackPanel Grid.Row="4" Grid.ColumnSpan="3" Margin="0,10,0,0">
+                                    <TextBlock Text="Capture folder" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                    <TextBox IsReadOnly="True"
+                                             Text="{Binding CameraOutputDirectoryDisplay, Mode=OneWay}"
+                                             ToolTip="{Binding CameraOutputDirectoryDisplay}"/>
                                 </StackPanel>
 
-                                <WrapPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,12,0,0">
+                                <WrapPanel Grid.Row="5" Grid.ColumnSpan="3" Margin="0,12,0,0">
                                     <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
                                                Tag="{x:Static ui:SymbolRegular.PlugConnected24}"
                                                Content="Connect camera"
@@ -2186,10 +2070,11 @@
                         </GroupBox>
                     </Grid>
 
-                    <GroupBox Grid.Row="2"
+                    <GroupBox Grid.Row="3"
                               Header="Backend"
                               Style="{StaticResource CommsSectionStyle}"
-                              DataContext="{Binding DataContext, ElementName=WorkflowHost}">
+                              DataContext="{Binding DataContext, ElementName=WorkflowHost}"
+                              Visibility="Collapsed">
                         <Grid Margin="12">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -2238,108 +2123,906 @@
                         </Grid>
                     </GroupBox>
 
-                    <Grid Grid.Row="3">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0"
+                                DataContext="{Binding DataContext, ElementName=CommsRoot}">
+                        <TextBlock Margin="2,0,0,10"
+                                   Opacity="0.72"
+                                   Text="{Binding DiagnosticsSummary}"
+                                   TextWrapping="Wrap"/>
 
-                        <GroupBox Grid.Row="0" Header="PLC Inputs" Style="{StaticResource CommsSectionStyle}">
-                            <ItemsControl Margin="12" ItemsSource="{Binding Inputs}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Style="{StaticResource CommsIoItemStyle}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Ellipse Grid.Column="0"
-                                                         Width="14"
-                                                         Height="14"
-                                                         Margin="0,0,8,0"
-                                                         VerticalAlignment="Center"
-                                                         Fill="{Binding IsOn, Converter={StaticResource BoolToBrush}}"/>
-                                                <TextBlock Grid.Column="1"
-                                                           Text="{Binding DisplayName}"
-                                                           VerticalAlignment="Center"
-                                                           TextWrapping="Wrap"/>
-                                                <ui:Button Grid.Column="2"
-                                                           Style="{StaticResource IconOnlyButtonStyle}"
-                                                           Width="30"
-                                                           Height="30"
-                                                           Margin="8,0,0,0"
-                                                           ToolTip="Toggle input in simulation"
-                                                           Command="{Binding DataContext.ToggleInputCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
-                                                           CommandParameter="{Binding Id}">
-                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Power24}" FontSize="15"/>
-                                                </ui:Button>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </GroupBox>
+                        <ToggleButton x:Name="PlcPanelToggle"
+                                      IsChecked="True"
+                                      Style="{StaticResource CommsHeaderToggleButtonStyle}">
+                            <Border Style="{StaticResource CommsStatusTileStyle}" Margin="0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.PlugConnected24}" FontSize="16" Margin="0,0,6,0"/>
+                                            <TextBlock Text="PLC" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding ConnectionStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1"
+                                            Width="20"
+                                            Height="9"
+                                            CornerRadius="3"
+                                            VerticalAlignment="Top"
+                                            Background="{Binding PlcConnectionIndicatorBrush}"
+                                            BorderBrush="Black"
+                                            BorderThickness="0.6"
+                                            ToolTip="{Binding PlcConnectionIndicatorText}"/>
+                                </Grid>
+                            </Border>
+                        </ToggleButton>
 
-                        <GroupBox Grid.Row="1" Header="PLC Outputs" Style="{StaticResource CommsSectionStyle}">
-                            <ItemsControl Margin="12" ItemsSource="{Binding Outputs}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Style="{StaticResource CommsIoItemStyle}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Ellipse Grid.Column="0"
-                                                         Width="14"
-                                                         Height="14"
-                                                         Margin="0,0,8,0"
-                                                         VerticalAlignment="Center"
-                                                         Fill="{Binding IsOn, Converter={StaticResource BoolToBrush}}"/>
-                                                <TextBlock Grid.Column="1"
-                                                           Text="{Binding DisplayName}"
-                                                           VerticalAlignment="Center"
-                                                           TextWrapping="Wrap"/>
-                                                <ui:Button Grid.Column="2"
-                                                           Style="{StaticResource IconOnlyButtonStyle}"
-                                                           Width="30"
-                                                           Height="30"
-                                                           Margin="8,0,0,0"
-                                                           ToolTip="Toggle output"
-                                                           Command="{Binding DataContext.ToggleOutputCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
-                                                           CommandParameter="{Binding Id}">
-                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Power24}" FontSize="15"/>
-                                                </ui:Button>
-                                            </Grid>
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="{x:Type StackPanel}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=PlcPanelToggle}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:Button Grid.Column="0"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.PlugConnected24}"
+                                           Content="Connect"
+                                           Command="{Binding ConnectCommand}"/>
+                                <ui:Button Grid.Column="2"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.PlugDisconnected24}"
+                                           Content="Disconnect"
+                                           Command="{Binding DisconnectCommand}"/>
+                                <ui:Button Grid.Column="4"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.Settings24}"
+                                           Content="Setup"
+                                           Click="OpenPlcSetupButton_Click"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <ToggleButton x:Name="CameraPanelToggle"
+                                      Style="{StaticResource CommsHeaderToggleButtonStyle}">
+                            <Border Style="{StaticResource CommsStatusTileStyle}" Margin="0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Camera24}" FontSize="16" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Camera" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding CameraStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1"
+                                            Width="20"
+                                            Height="9"
+                                            CornerRadius="3"
+                                            VerticalAlignment="Top"
+                                            Background="{Binding CameraConnectionIndicatorBrush}"
+                                            BorderBrush="Black"
+                                            BorderThickness="0.6"
+                                            ToolTip="{Binding CameraConnectionIndicatorText}"/>
+                                </Grid>
+                            </Border>
+                        </ToggleButton>
+
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="{x:Type StackPanel}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=CameraPanelToggle}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:Button Grid.Column="0"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.PlugConnected24}"
+                                           Content="Connect"
+                                           Command="{Binding ConnectCameraCommand}"/>
+                                <ui:Button Grid.Column="2"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.PlugDisconnected24}"
+                                           Content="Disconnect"
+                                           Command="{Binding DisconnectCameraCommand}"/>
+                                <ui:Button Grid.Column="4"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.Settings24}"
+                                           Content="Setup"
+                                           Click="OpenCameraSetupButton_Click"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <ToggleButton x:Name="CyclePanelToggle"
+                                      Style="{StaticResource CommsHeaderToggleButtonStyle}">
+                            <Border Style="{StaticResource CommsStatusTileStyle}" Margin="0">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Record24}" FontSize="16" Margin="0,0,6,0"/>
+                                        <TextBlock Text="Cycle" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding CycleStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </ToggleButton>
+
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="{x:Type StackPanel}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=CyclePanelToggle}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:Button Grid.Column="0"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.Power24}"
+                                           Content="Acquire image"
+                                           Command="{Binding AcquireImageCommand}"/>
+                                <ui:Button Grid.Column="2"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.Camera24}"
+                                           Content="PLC trigger"
+                                           Command="{Binding TriggerCameraViaPlcCommand}"/>
+                                <ui:Button Grid.Column="4"
+                                           HorizontalAlignment="Stretch"
+                                           Style="{StaticResource LayoutIconTextButtonStyle}"
+                                           Tag="{x:Static ui:SymbolRegular.Settings24}"
+                                           Content="Setup"
+                                           Click="OpenCycleSetupButton_Click"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <ToggleButton x:Name="TurningTablePanelToggle"
+                                      Style="{StaticResource CommsHeaderToggleButtonStyle}">
+                            <Border Style="{StaticResource CommsStatusTileStyle}" Margin="0">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.ArrowClockwise24}" FontSize="16" Margin="0,0,6,0"/>
+                                        <TextBlock Text="Turning Table" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding TurningTableSummary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </ToggleButton>
+
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="{x:Type StackPanel}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=TurningTablePanelToggle}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <Border Style="{StaticResource CommsStatusTileStyle}" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,12">
+                                        <TextBlock Text="Steering knuckle" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        <ComboBox ItemsSource="{Binding TurningTablePartOptions}"
+                                                  SelectedItem="{Binding TurningTablePartNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  HorizontalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Row="1" Grid.Column="0">
+                                        <TextBlock Text="Speed" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        <TextBox Text="{Binding TurningTableSpeed, UpdateSourceTrigger=PropertyChanged}"
+                                                 HorizontalContentAlignment="Center"/>
+                                        <Slider Margin="0,8,0,0"
+                                                Minimum="1"
+                                                Maximum="1500"
+                                                SmallChange="1"
+                                                LargeChange="100"
+                                                TickFrequency="100"
+                                                Value="{Binding TurningTableSpeed, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Row="1" Grid.Column="2">
+                                        <TextBlock Text="Angle (deg)" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        <TextBox Text="{Binding TurningTableAngleDeg, UpdateSourceTrigger=PropertyChanged}"
+                                                 HorizontalContentAlignment="Center"/>
+                                        <Slider Margin="0,8,0,0"
+                                                Minimum="1"
+                                                Maximum="360"
+                                                SmallChange="1"
+                                                LargeChange="45"
+                                                TickFrequency="45"
+                                                Value="{Binding TurningTableAngleDeg, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+
+                                    <Grid Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ui:Button Grid.Column="0"
+                                                   HorizontalAlignment="Stretch"
+                                                   Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                   Tag="{x:Static ui:SymbolRegular.Save24}"
+                                                   Content="Apply"
+                                                   Command="{Binding ApplyTurningTableCommand}"/>
+                                        <ui:Button Grid.Column="2"
+                                                   HorizontalAlignment="Stretch"
+                                                   Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                   Tag="{x:Static ui:SymbolRegular.Play24}"
+                                                   Content="Start turn"
+                                                   Command="{Binding StartTurningTableCommand}"/>
+                                        <ui:Button Grid.Column="4"
+                                                   HorizontalAlignment="Stretch"
+                                                   Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                   Tag="{x:Static ui:SymbolRegular.Stop24}"
+                                                   Content="Stop"
+                                                   Command="{Binding StopTurningTableCommand}"/>
+                                    </Grid>
+
+                                    <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ui:Button Grid.Column="0"
+                                                   HorizontalAlignment="Stretch"
+                                                   Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                   Tag="{x:Static ui:SymbolRegular.Target24}"
+                                                   Content="Set origin"
+                                                   Command="{Binding SetOriginCommand}"/>
+                                        <ui:Button Grid.Column="2"
+                                                   HorizontalAlignment="Stretch"
+                                                   Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                   Tag="{x:Static ui:SymbolRegular.ArrowClockwise24}"
+                                                   Content="Origin"
+                                                   Command="{Binding GoOriginCommand}"/>
+                                        <ui:Button Grid.Column="4"
+                                                   HorizontalAlignment="Stretch"
+                                                   Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                   Tag="{x:Static ui:SymbolRegular.Power24}"
+                                                   Content="Reset"
+                                                   Command="{Binding ResetTurningTableCommand}"/>
+                                    </Grid>
+
+                                    <TextBlock Grid.Row="4"
+                                               Grid.ColumnSpan="3"
+                                               Margin="0,10,0,0"
+                                               Text="{Binding TurningTableStatus}"
+                                               Opacity="0.78"
+                                               TextWrapping="Wrap"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0"
+                                Visibility="Collapsed"
+                                DataContext="{Binding DataContext, ElementName=CommsRoot}">
+                        <Expander Style="{StaticResource CommsExpanderStyle}" IsExpanded="True">
+                            <Expander.Header>
+                                <Border Style="{StaticResource CommsStatusTileStyle}"
+                                        Margin="0"
+                                        HorizontalAlignment="Stretch"
+                                        Width="{Binding ActualWidth, ElementName=CommsRoot}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.PlugConnected24}" FontSize="16" Margin="0,0,6,0"/>
+                                                <TextBlock Text="PLC" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ConnectionStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1"
+                                                Width="20"
+                                                Height="9"
+                                                CornerRadius="3"
+                                                VerticalAlignment="Top"
+                                                Background="{Binding PlcConnectionIndicatorBrush}"
+                                                BorderBrush="Black"
+                                                BorderThickness="0.6"
+                                                ToolTip="{Binding PlcConnectionIndicatorText}"/>
+                                    </Grid>
+                                </Border>
+                            </Expander.Header>
+
+                            <StackPanel Margin="0,8,0,0">
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ui:Button Grid.Column="0"
+                                               HorizontalAlignment="Stretch"
+                                               Style="{StaticResource LayoutIconTextButtonStyle}"
+                                               Tag="{x:Static ui:SymbolRegular.PlugConnected24}"
+                                               Content="Connect"
+                                               Command="{Binding ConnectCommand}"/>
+                                    <ui:Button Grid.Column="2"
+                                               HorizontalAlignment="Stretch"
+                                               Style="{StaticResource LayoutIconTextButtonStyle}"
+                                               Tag="{x:Static ui:SymbolRegular.PlugDisconnected24}"
+                                               Content="Disconnect"
+                                               Command="{Binding DisconnectCommand}"/>
+                                    <ToggleButton x:Name="PlcSetupToggle"
+                                                  Grid.Column="4"
+                                                  HorizontalAlignment="Stretch"
+                                                  Content="Setup"
+                                                  Style="{StaticResource CommsSetupToggleButtonStyle}"/>
+                                </Grid>
+
+                                <Border>
+                                    <Border.Style>
+                                        <Style TargetType="{x:Type Border}" BasedOn="{StaticResource CommsStatusTileStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChecked, ElementName=PlcSetupToggle}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="0">
+                                                <TextBlock Text="Mode" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <ComboBox MinWidth="150"
+                                                          ItemsSource="{Binding PlcModes}"
+                                                          SelectedItem="{Binding PlcMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="2">
+                                                <TextBlock Text="IP Address" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox Text="{Binding PlcIpAddress, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,10,0,0">
+                                                <TextBlock Text="Rack / Slot" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Grid.Column="0" Text="{Binding Rack, UpdateSourceTrigger=PropertyChanged}"/>
+                                                    <TextBox Grid.Column="2" Text="{Binding Slot, UpdateSourceTrigger=PropertyChanged}"/>
+                                                </Grid>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,10,0,0">
+                                                <TextBlock Text="Poll interval" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox Text="{Binding PollIntervalMs, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,0,0">
+                                                <TextBlock Text="PC -> PLC DB" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox Text="{Binding DbNumber, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,10,0,0">
+                                                <TextBlock Text="PLC -> PC DB" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox Text="{Binding PlcToPcDbNumber, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,10,0,0">
+                                                <TextBlock Text="Diagnostic DB" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox Text="{Binding DiagnosticDbNumber, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,10,0,0">
+                                                <ui:ToggleSwitch Content="Auto connect"
+                                                                 Margin="0,0,0,8"
+                                                                 IsChecked="{Binding AutoConnectOnStartup, Mode=TwoWay}"/>
+                                                <ui:ToggleSwitch Content="Require part"
+                                                                 IsChecked="{Binding RequirePartPresent, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <TextBlock Margin="0,14,0,6"
+                                                   Text="{Binding Inputs.Count, StringFormat=PLC Inputs ({0})}"
+                                                   Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        <ScrollViewer MaxHeight="190"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding Inputs}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Style="{StaticResource CommsIoItemStyle}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <Ellipse Grid.Column="0"
+                                                                         Width="14"
+                                                                         Height="14"
+                                                                         Margin="0,0,8,0"
+                                                                         VerticalAlignment="Center"
+                                                                         Fill="{Binding IsOn, Converter={StaticResource BoolToBrush}}"/>
+                                                                <TextBlock Grid.Column="1"
+                                                                           Text="{Binding DisplayName}"
+                                                                           Foreground="{DynamicResource UI.Brush.Foreground}"
+                                                                           VerticalAlignment="Center"
+                                                                           TextWrapping="Wrap"/>
+                                                                <ui:Button Grid.Column="2"
+                                                                           Style="{StaticResource IconOnlyButtonStyle}"
+                                                                           Width="30"
+                                                                           Height="30"
+                                                                           Margin="8,0,0,0"
+                                                                           ToolTip="Toggle input in simulation"
+                                                                           Command="{Binding DataContext.ToggleInputCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                                                                           CommandParameter="{Binding Id}">
+                                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Power24}" FontSize="15"/>
+                                                                </ui:Button>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+
+                                        <TextBlock Margin="0,14,0,6"
+                                                   Text="{Binding Outputs.Count, StringFormat=PLC Outputs ({0})}"
+                                                   Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        <ScrollViewer MaxHeight="190"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding Outputs}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Style="{StaticResource CommsIoItemStyle}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <Ellipse Grid.Column="0"
+                                                                         Width="14"
+                                                                         Height="14"
+                                                                         Margin="0,0,8,0"
+                                                                         VerticalAlignment="Center"
+                                                                         Fill="{Binding IsOn, Converter={StaticResource BoolToBrush}}"/>
+                                                                <TextBlock Grid.Column="1"
+                                                                           Text="{Binding DisplayName}"
+                                                                           Foreground="{DynamicResource UI.Brush.Foreground}"
+                                                                           VerticalAlignment="Center"
+                                                                           TextWrapping="Wrap"/>
+                                                                <ui:Button Grid.Column="2"
+                                                                           Style="{StaticResource IconOnlyButtonStyle}"
+                                                                           Width="30"
+                                                                           Height="30"
+                                                                           Margin="8,0,0,0"
+                                                                           ToolTip="Toggle output"
+                                                                           Command="{Binding DataContext.ToggleOutputCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                                                                           CommandParameter="{Binding Id}">
+                                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Power24}" FontSize="15"/>
+                                                                </ui:Button>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                            </StackPanel>
+                        </Expander>
+
+                        <Expander Style="{StaticResource CommsExpanderStyle}">
+                            <Expander.Header>
+                                <Border Style="{StaticResource CommsStatusTileStyle}"
+                                        Margin="0"
+                                        HorizontalAlignment="Stretch"
+                                        Width="{Binding ActualWidth, ElementName=CommsRoot}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Camera24}" FontSize="16" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Camera" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding CameraStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1"
+                                                Width="20"
+                                                Height="9"
+                                                CornerRadius="3"
+                                                VerticalAlignment="Top"
+                                                Background="{Binding CameraConnectionIndicatorBrush}"
+                                                BorderBrush="Black"
+                                                BorderThickness="0.6"
+                                                ToolTip="{Binding CameraConnectionIndicatorText}"/>
+                                    </Grid>
+                                </Border>
+                            </Expander.Header>
+
+                            <StackPanel Margin="0,8,0,0">
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ui:Button Grid.Column="0"
+                                               HorizontalAlignment="Stretch"
+                                               Style="{StaticResource LayoutIconTextButtonStyle}"
+                                               Tag="{x:Static ui:SymbolRegular.PlugConnected24}"
+                                               Content="Connect"
+                                               Command="{Binding ConnectCameraCommand}"/>
+                                    <ui:Button Grid.Column="2"
+                                               HorizontalAlignment="Stretch"
+                                               Style="{StaticResource LayoutIconTextButtonStyle}"
+                                               Tag="{x:Static ui:SymbolRegular.PlugDisconnected24}"
+                                               Content="Disconnect"
+                                               Command="{Binding DisconnectCameraCommand}"/>
+                                    <ToggleButton x:Name="CameraSetupToggle"
+                                                  Grid.Column="4"
+                                                  HorizontalAlignment="Stretch"
+                                                  Content="Setup"
+                                                  Style="{StaticResource CommsSetupToggleButtonStyle}"/>
+                                </Grid>
+
+                                <Border>
+                                    <Border.Style>
+                                        <Style TargetType="{x:Type Border}" BasedOn="{StaticResource CommsStatusTileStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChecked, ElementName=CameraSetupToggle}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Row="0" Grid.ColumnSpan="3">
+                                            <TextBlock Text="Configured cameras" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                            <ListBox ItemsSource="{Binding LayoutCameras}"
+                                                     Style="{StaticResource CompactListBoxStyle}"
+                                                     SelectedItem="{Binding SelectedCamera, Mode=TwoWay}"
+                                                     DisplayMemberPath="DisplayName"
+                                                     Height="68"
+                                                     Margin="0,4,0,8"/>
+                                            <WrapPanel HorizontalAlignment="Right">
+                                                <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                           Tag="{x:Static ui:SymbolRegular.Add24}"
+                                                           Content="Add camera"
+                                                           Command="{Binding AddCameraCommand}"/>
+                                                <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                           Tag="{x:Static ui:SymbolRegular.Delete24}"
+                                                           Content="Remove"
+                                                           Command="{Binding RemoveCameraCommand}"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,12,0,0">
+                                            <TextBlock Text="Provider" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                            <ComboBox MinWidth="160"
+                                                      ItemsSource="{Binding CameraProviders}"
+                                                      SelectedItem="{Binding CameraProvider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,12,0,0">
+                                            <TextBlock Text="Alias" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                            <TextBox Text="{Binding CameraAlias, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,0,0">
+                                            <TextBlock Text="Serial number" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                            <TextBox Text="{Binding CameraSerialNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </StackPanel>
+
+                                        <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,10,0,0"
+                                              IsEnabled="{Binding IsCameraSourceEditable}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ui:Button Grid.Column="0"
+                                                       Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                       Tag="{x:Static ui:SymbolRegular.FolderOpen24}"
+                                                       Content="Browse"
+                                                       IsEnabled="{Binding IsFolderCameraProvider}"
+                                                       Command="{Binding BrowseCameraSourceCommand}"/>
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                                <TextBlock Text="Source folder" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox IsReadOnly="{Binding IsFolderCameraProvider}"
+                                                         Text="{Binding CameraSource, UpdateSourceTrigger=PropertyChanged}"
+                                                         ToolTip="{Binding CameraSourceDisplay}"/>
+                                                <TextBlock Margin="0,3,0,0"
+                                                           Opacity="0.62"
+                                                           FontSize="11"
+                                                           Text="{Binding CameraSourceDisplay}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding CameraSourceDisplay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <StackPanel Grid.Row="4" Grid.ColumnSpan="3" Margin="0,10,0,0">
+                                            <TextBlock Text="Capture folder" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                            <TextBox IsReadOnly="True"
+                                                     Text="{Binding CameraOutputDirectoryDisplay, Mode=OneWay}"
+                                                     ToolTip="{Binding CameraOutputDirectoryDisplay}"/>
+                                        </StackPanel>
+
+                                        <WrapPanel Grid.Row="5" Grid.ColumnSpan="3" Margin="0,12,0,0">
+                                            <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                       Tag="{x:Static ui:SymbolRegular.Power24}"
+                                                       Content="Acquire image"
+                                                       Command="{Binding AcquireImageCommand}"/>
+                                        </WrapPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Expander>
+
+                        <Expander Style="{StaticResource CommsExpanderStyle}">
+                            <Expander.Header>
+                                <Border Style="{StaticResource CommsStatusTileStyle}"
+                                        Margin="0"
+                                        HorizontalAlignment="Stretch"
+                                        Width="{Binding ActualWidth, ElementName=CommsRoot}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Record24}" FontSize="16" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Cycle" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding CycleStatus}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </Expander.Header>
+
+                            <StackPanel Margin="0,8,0,0">
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ui:Button Grid.Column="0"
+                                               HorizontalAlignment="Stretch"
+                                               Style="{StaticResource LayoutIconTextButtonStyle}"
+                                               Tag="{x:Static ui:SymbolRegular.Power24}"
+                                               Content="Acquire image"
+                                               Command="{Binding AcquireImageCommand}"/>
+                                    <ui:Button Grid.Column="2"
+                                               HorizontalAlignment="Stretch"
+                                               Style="{StaticResource LayoutIconTextButtonStyle}"
+                                               Tag="{x:Static ui:SymbolRegular.Camera24}"
+                                               Content="PLC trigger"
+                                               Command="{Binding TriggerCameraViaPlcCommand}"/>
+                                    <ToggleButton x:Name="CycleSetupToggle"
+                                                  Grid.Column="4"
+                                                  HorizontalAlignment="Stretch"
+                                                  Content="Setup"
+                                                  Style="{StaticResource CommsSetupToggleButtonStyle}"/>
+                                </Grid>
+
+                                <Border>
+                                    <Border.Style>
+                                        <Style TargetType="{x:Type Border}" BasedOn="{StaticResource CommsStatusTileStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChecked, ElementName=CycleSetupToggle}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Row="0" Grid.Column="0">
+                                            <ui:ToggleSwitch Content="Auto inspect"
+                                                             IsChecked="{Binding AutoRunInspection, Mode=TwoWay}"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="0" Grid.Column="2">
+                                            <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                       Tag="{x:Static ui:SymbolRegular.Record24}"
+                                                       Content="AutoCam1 360"
+                                                       Command="{Binding StartAutoCam1Command}"/>
+                                        </StackPanel>
+
+                                        <Grid Grid.Row="1"
+                                              Grid.ColumnSpan="3"
+                                              Margin="0,12,0,0"
+                                              DataContext="{Binding DataContext, ElementName=WorkflowHost}">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="0">
+                                                <TextBlock Text="Role" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox Text="{Binding RoleId, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="2">
+                                                <TextBlock Text="ROI" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox Text="{Binding RoiId, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0">
+                                                <TextBlock Text="Base URL" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                                <TextBox Text="{Binding BackendBaseUrl, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <WrapPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0">
+                                            <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                       Tag="{x:Static ui:SymbolRegular.Pulse24}"
+                                                       Content="Health"
+                                                       Command="{Binding DataContext.RefreshHealthCommand, ElementName=WorkflowHost}"/>
+                                            <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                       Tag="{x:Static ui:SymbolRegular.Save24}"
+                                                       Content="Save comms"
+                                                       Command="{Binding SaveSettingsCommand}"/>
+                                            <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                       Tag="{x:Static ui:SymbolRegular.Target24}"
+                                                       Content="Set origin"
+                                                       Command="{Binding SetOriginCommand}"/>
+                                            <ui:Button Style="{StaticResource LayoutIconTextButtonStyle}"
+                                                       Tag="{x:Static ui:SymbolRegular.ArrowClockwise24}"
+                                                       Content="Origin"
+                                                       Command="{Binding GoOriginCommand}"/>
+                                        </WrapPanel>
+
+                                        <Border Grid.Row="3"
+                                                Grid.ColumnSpan="3"
+                                                Style="{StaticResource CommsStatusTileStyle}"
+                                                Margin="0,12,0,0"
+                                                DataContext="{Binding DataContext, ElementName=WorkflowHost}">
+                                            <TextBlock Text="{Binding HealthSummary}"
+                                                       FontWeight="SemiBold"
+                                                       TextWrapping="Wrap"/>
                                         </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </GroupBox>
-                    </Grid>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
                 </Grid>
             </ScrollViewer>
         </Grid>
         <Border Grid.Row="1"
                 Grid.Column="0"
-                BorderBrush="#D0D0D0"
+                BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
                 BorderThickness="0,0,1,0"
-                Background="{DynamicResource BrushAppBackground}"
+                Background="{DynamicResource UI.Brush.NavBackground}"
                 Margin="0">
-            <StackPanel Margin="8">
+            <StackPanel Margin="10">
                 <ui:Button Click="NavLayoutSetup_Click"
                            Style="{StaticResource LeftNavButtonStyle}"
                            local:NavSelection.Key="LayoutSetup">
@@ -2453,7 +3136,7 @@
             </StackPanel>
         </Border>
 
-        <GridSplitter Grid.Row="1" Grid.Column="2" Style="{StaticResource PanelGridSplitterStyle}" ShowsPreview="True" ResizeBehavior="PreviousAndNext" DragCompleted="PanelSplitter_OnDragCompleted" Margin="0" />
+        <GridSplitter x:Name="PanelSplitter" Grid.Row="1" Grid.Column="2" Style="{StaticResource PanelGridSplitterStyle}" ShowsPreview="True" ResizeBehavior="PreviousAndNext" DragCompleted="PanelSplitter_OnDragCompleted" Margin="0" />
 
         <!-- ===== Viewer/Canvas (right) ===== -->
         <Grid Grid.Row="1" Grid.Column="3" x:Name="ViewerHost" Margin="0">
@@ -2521,29 +3204,73 @@
                                            FontWeight="Black"/>
                         </Border>
                         <Grid x:Name="DiskStatusHUD"
-                                  HorizontalAlignment="Right"
-                                  VerticalAlignment="Top"
-                                  Margin="0,32,32,0"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Top"
+                                   Margin="0,32,32,0"
                                   Panel.ZIndex="950"
                                   Visibility="Collapsed"
-                                  IsHitTestVisible="False">
+                                  IsHitTestVisible="True">
                             <Border x:Name="DiskStatusPanel"
-                                        Width="288"
-                                        Height="288"
+                                        Width="96"
+                                        Height="96"
+                                        MinWidth="96"
+                                        MinHeight="96"
                                         Background="Transparent"
                                         BorderBrush="Transparent"
                                         BorderThickness="0"
-                                        CornerRadius="0"
-                                        Padding="0">
-                                <TextBlock x:Name="DiskStatusText"
-                                               Text=""
-                                               FontFamily="Segoe UI"
-                                               FontWeight="Black"
-                                               FontSize="120"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center"
-                                               TextAlignment="Center"
-                                               Foreground="White"/>
+                                        CornerRadius="4"
+                                        Padding="0"
+                                        Cursor="Arrow"
+                                        PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
+                                        PreviewMouseMove="CanvasHud_PreviewMouseMove"
+                                        PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
+                                        LostMouseCapture="CanvasHud_LostMouseCapture">
+                                <StackPanel VerticalAlignment="Center"
+                                            HorizontalAlignment="Stretch">
+                                    <TextBlock x:Name="DiskStatusText"
+                                                   Text=""
+                                                   FontFamily="Calibri"
+                                                   FontWeight="Black"
+                                                   FontSize="46"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   TextAlignment="Center"
+                                                   Foreground="White"/>
+                                    <TextBlock x:Name="DiskStatusDetailsText"
+                                                   Text=""
+                                                   Margin="0,4,0,0"
+                                                   FontFamily="Segoe UI"
+                                                   FontWeight="Bold"
+                                                   FontSize="{DynamicResource UI.FontSize.DiskStatusDetails}"
+                                                   TextAlignment="Left"
+                                                   Foreground="White"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <Grid x:Name="RoiScoreHudOverlay"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Top"
+                                  Margin="0,154,32,0"
+                                  Panel.ZIndex="940"
+                                  Visibility="Collapsed"
+                                  IsHitTestVisible="True">
+                            <Border x:Name="RoiScoreHudPanel"
+                                        Background="{StaticResource CanvasOverlayPanelBrush}"
+                                        BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="8"
+                                        Cursor="Arrow"
+                                        PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
+                                        PreviewMouseMove="CanvasHud_PreviewMouseMove"
+                                        PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
+                                        LostMouseCapture="CanvasHud_LostMouseCapture">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#66000000"
+                                                      BlurRadius="10"
+                                                      ShadowDepth="0"/>
+                                </Border.Effect>
+                                <StackPanel x:Name="RoiScoreHudStack"/>
                             </Border>
                         </Grid>
                     </Grid>
@@ -2564,7 +3291,7 @@
                     <TextBlock x:Name="SnackText"
                        Foreground="White"
                         FontWeight="SemiBold"
-                        FontSize="26"
+                        FontSize="13"
                         TextWrapping="Wrap"
                         MaxWidth="900"/>
                 </Border>
@@ -2575,24 +3302,40 @@
                 VerticalAlignment="Top"
                 HorizontalAlignment="Left"
                 Margin="18,36,0,0"
+                MaxWidth="356"
+                MaxHeight="480"
                 Panel.ZIndex="400"
                 IsHitTestVisible="True"
                 Visibility="Collapsed">
                     <Border x:Name="RoiHudPanel"
-                      Background="#99FFFFFF"
-                      BorderBrush="#33000000"
+                      Background="{StaticResource CanvasOverlayPanelBrush}"
+                      BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
                       BorderThickness="1"
-                      CornerRadius="8"
-                      Padding="12">
+                      CornerRadius="6"
+                      Padding="5"
+                      MaxWidth="356"
+                      MaxHeight="480"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Top"
+                      Cursor="Arrow"
+                      PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
+                      PreviewMouseMove="CanvasHud_PreviewMouseMove"
+                      PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
+                      LostMouseCapture="CanvasHud_LostMouseCapture">
                         <Border.LayoutTransform>
-                                            <ScaleTransform ScaleX="0.9375" ScaleY="0.9375"/>
+                            <ScaleTransform ScaleX="1.48" ScaleY="1.48"/>
                         </Border.LayoutTransform>
                         <Border.Effect>
-                            <DropShadowEffect Color="#AA000000"
-                                    BlurRadius="8"
+                            <DropShadowEffect Color="#66000000"
+                                    BlurRadius="7"
                                     ShadowDepth="0" />
                         </Border.Effect>
-                        <StackPanel x:Name="RoiHudStack" />
+                        <ScrollViewer MaxHeight="220"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Focusable="False">
+                            <StackPanel x:Name="RoiHudStack" />
+                        </ScrollViewer>
                     </Border>
                 </Grid>
 
@@ -2604,10 +3347,16 @@
                         Padding="8,4"
                         CornerRadius="4"
                         Background="#7F000000"
-                        IsHitTestVisible="False"
-                        Panel.ZIndex="950">
-                    <TextBlock Text="{Binding LayoutNameDisplay}"
-                               FontSize="30"
+                        IsHitTestVisible="True"
+                        Panel.ZIndex="950"
+                        Cursor="Arrow"
+                        PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
+                        PreviewMouseMove="CanvasHud_PreviewMouseMove"
+                        PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
+                        LostMouseCapture="CanvasHud_LostMouseCapture">
+                        <TextBlock Text="{Binding LayoutNameDisplay}"
+                               FontFamily="Calibri"
+                               FontSize="34"
                                FontWeight="SemiBold"
                                Foreground="White"
                                TextTrimming="CharacterEllipsis"/>
@@ -2617,78 +3366,115 @@
                 <Grid x:Name="ZoomHudOverlay"
                       Grid.Row="1"
                       HorizontalAlignment="Center"
-                      VerticalAlignment="Bottom"
-                      Margin="0,0,0,88"
+                      VerticalAlignment="Top"
+                      Margin="0,24,0,0"
+                      MaxWidth="164"
+                      MaxHeight="30"
                       Panel.ZIndex="1000"
                       IsHitTestVisible="True"
                       Visibility="{Binding IsImageLoaded, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Converter={StaticResource BoolToVisibility}}">
                     <Border x:Name="ZoomHUD"
-                            Background="#99FFFFFF"
-                            BorderBrush="#33000000"
+                            Background="{StaticResource CanvasOverlayPanelBrush}"
+                            BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="8">
+                            CornerRadius="6"
+                            Padding="3"
+                            MaxWidth="164"
+                            MaxHeight="30"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Cursor="Arrow"
+                            PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
+                            PreviewMouseMove="CanvasHud_PreviewMouseMove"
+                            PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
+                            LostMouseCapture="CanvasHud_LostMouseCapture">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#66000000"
+                                              BlurRadius="10"
+                                              ShadowDepth="0"/>
+                        </Border.Effect>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:Button Style="{StaticResource IconOnlyButtonStyle}"
-                                       Width="34"
-                                       Height="34"
-                                       Margin="0,0,6,0"
+                            <Grid Width="6"
+                                  Height="20"
+                                  Margin="0,0,4,0"
+                                  Background="Transparent"
+                                  Cursor="SizeAll"
+                                  ToolTip="Move zoom controls">
+                                <StackPanel HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
+                                    <Ellipse Width="2"
+                                             Height="2"
+                                             Margin="0,0,0,2"
+                                             Fill="#99000000"/>
+                                    <Ellipse Width="2"
+                                             Height="2"
+                                             Margin="0,0,0,2"
+                                             Fill="#99000000"/>
+                                    <Ellipse Width="2"
+                                             Height="2"
+                                             Fill="#99000000"/>
+                                </StackPanel>
+                            </Grid>
+                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
+                                       Width="20"
+                                       Height="20"
+                                       Margin="0,0,2,0"
                                        ToolTip="Zoom out"
                                        Click="CanvasZoomOut_Click">
                                 <TextBlock Text="-"
-                                           FontSize="22"
+                                           FontSize="13"
                                            FontWeight="Black"
                                            Foreground="Black"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
-                            <ui:Button Style="{StaticResource IconOnlyButtonStyle}"
-                                       Width="34"
-                                       Height="34"
-                                       Margin="0,0,6,0"
+                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
+                                       Width="20"
+                                       Height="20"
+                                       Margin="0,0,2,0"
                                        ToolTip="Zoom in"
                                        Click="CanvasZoomIn_Click">
                                 <TextBlock Text="+"
-                                           FontSize="20"
+                                           FontSize="12"
                                            FontWeight="Black"
                                            Foreground="Black"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
-                            <ui:Button Style="{StaticResource IconOnlyButtonStyle}"
-                                       Width="34"
-                                       Height="34"
-                                       Margin="0,0,6,0"
+                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
+                                       Width="20"
+                                       Height="20"
+                                       Margin="0,0,2,0"
                                        ToolTip="Move view left"
                                        Click="CanvasPanLeft_Click">
                                 <TextBlock Text="&lt;"
-                                           FontSize="18"
+                                           FontSize="12"
                                            FontWeight="Black"
                                            Foreground="Black"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
-                            <ui:Button Style="{StaticResource IconOnlyButtonStyle}"
-                                       Width="34"
-                                       Height="34"
-                                       Margin="0,0,6,0"
+                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
+                                       Width="20"
+                                       Height="20"
+                                       Margin="0,0,2,0"
                                        ToolTip="Move view right"
                                        Click="CanvasPanRight_Click">
                                 <TextBlock Text="&gt;"
-                                           FontSize="18"
+                                           FontSize="12"
                                            FontWeight="Black"
                                            Foreground="Black"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
-                            <ui:Button Style="{StaticResource IconOnlyButtonStyle}"
-                                       Width="52"
-                                       Height="34"
+                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
+                                       Width="28"
+                                       Height="20"
                                        Margin="0"
                                        ToolTip="Fit in canvas"
                                        Click="CanvasFit_Click">
                                 <TextBlock Text="Fit"
-                                           FontSize="13"
+                                           FontSize="8"
                                            FontWeight="Black"
                                            Foreground="Black"
                                            HorizontalAlignment="Center"
@@ -2696,11 +3482,11 @@
                             </ui:Button>
                             <TextBlock x:Name="ZoomLevelText"
                                        Text="100%"
-                                       Margin="10,0,2,0"
+                                       Margin="4,0,1,0"
                                        VerticalAlignment="Center"
                                        Foreground="Black"
                                        FontFamily="Segoe UI"
-                                       FontSize="13"
+                                       FontSize="8"
                                        FontWeight="SemiBold"/>
                         </StackPanel>
                     </Border>
@@ -2715,33 +3501,43 @@
                     <Border x:Name="HeatmapHUD"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Bottom"
-                            Margin="0,0,16,28"
-                            Background="#99FFFFFF"
-                            BorderBrush="#33000000"
+                            Margin="0,0,11,19"
+                            Background="{StaticResource CanvasOverlayPanelBrush}"
+                            BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="10"
-                            IsHitTestVisible="True">
+                            CornerRadius="6"
+                            Padding="6"
+                            Cursor="Arrow"
+                            IsHitTestVisible="True"
+                            PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
+                            PreviewMouseMove="CanvasHud_PreviewMouseMove"
+                            PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
+                            LostMouseCapture="CanvasHud_LostMouseCapture">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="HeatmapScaleLabel"
                                        Text="Heatmap Scale: 1.00"
                                        Foreground="Black"
                                        FontFamily="Segoe UI"
                                        FontWeight="SemiBold"
-                                       Margin="0,0,8,0"/>
+                                       FontSize="10"
+                                       Margin="0,0,5,0"/>
                             <Slider x:Name="HeatmapScaleSlider"
-                                    Width="160"
+                                    Style="{StaticResource CanvasOverlaySliderStyle}"
+                                    Width="107"
                                     Minimum="0.10"
                                     Maximum="2.00"
                                     Value="1.00"
-                                    Margin="0,0,12,0"/>
-                            <TextBlock Text="Opacity"
+                                    Margin="0,0,8,0"/>
+                            <TextBlock x:Name="HeatmapOpacityLabel"
+                                       Text="Opacity"
                                        Foreground="Black"
                                        FontFamily="Segoe UI"
                                        FontWeight="SemiBold"
-                                       Margin="0,0,8,0"/>
+                                       FontSize="10"
+                                       Margin="0,0,5,0"/>
                             <Slider x:Name="HeatmapOpacitySlider"
-                                    Width="140"
+                                    Style="{StaticResource CanvasOverlaySliderStyle}"
+                                    Width="93"
                                     Minimum="0"
                                     Maximum="1"
                                     TickFrequency="0.05"
@@ -2751,10 +3547,11 @@
                     </Border>
                 </Grid>
 
-                <Border Grid.Row="2"
+                <Border x:Name="ThumbnailPanel"
+                        Grid.Row="2"
                         Margin="0,8,0,0"
                         Padding="8"
-                        MinHeight="150"
+                        MinHeight="{DynamicResource Presentation.ThumbnailPanelMinHeight}"
                         Background="{DynamicResource UI.Brush.Surface}"
                         BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
                         BorderThickness="1"
@@ -2773,7 +3570,10 @@
                                    Grid.Row="0"
                                    Grid.Column="0"
                                    Style="{StaticResource LayoutIconTextButtonStyle}"
-                                   MinWidth="140"
+                                   Height="{DynamicResource Presentation.OpenFolderButtonHeight}"
+                                   MinHeight="0"
+                                   MinWidth="{DynamicResource Presentation.OpenFolderButtonMinWidth}"
+                                   Padding="10,3"
                                    ToolTip="{DynamicResource OpenImageFolderTooltip}"
                                    Tag="{x:Static ui:SymbolRegular.FolderOpen24}"
                                    Content="{DynamicResource OpenImageFolder}"
@@ -2789,7 +3589,8 @@
 
                         <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
                             <ListBox x:Name="ThumbnailStripList"
-                                     Height="112"
+                                     Style="{StaticResource ThumbnailStripListBoxStyle}"
+                                     Height="{DynamicResource Presentation.ThumbnailStripHeight}"
                                      ItemsSource="{Binding ImageThumbnails, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                      SelectedItem="{Binding SelectedThumbnail, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Mode=TwoWay}"
                                      SelectionChanged="ThumbnailStrip_SelectionChanged"
@@ -2797,20 +3598,17 @@
                                      ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                      ScrollViewer.CanContentScroll="True"
                                      VirtualizingPanel.IsVirtualizing="True"
-                                     VirtualizingPanel.VirtualizationMode="Recycling"
-                                     Background="Transparent"
-                                     BorderThickness="0">
+                                     VirtualizingPanel.VirtualizationMode="Recycling">
                                 <ListBox.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <VirtualizingStackPanel Orientation="Horizontal"/>
                                     </ItemsPanelTemplate>
                                 </ListBox.ItemsPanel>
                                 <ListBox.ItemContainerStyle>
-                                    <Style TargetType="{x:Type ListBoxItem}">
-                                        <Setter Property="Width" Value="104"/>
-                                        <Setter Property="Height" Value="84"/>
-                                        <Setter Property="Margin" Value="0,0,1,0"/>
-                                        <Setter Property="Padding" Value="2"/>
+                                    <Style TargetType="{x:Type ListBoxItem}" BasedOn="{StaticResource ThumbnailListBoxItemStyle}">
+                                        <Setter Property="Width" Value="{DynamicResource Presentation.ThumbnailItemWidth}"/>
+                                        <Setter Property="Height" Value="{DynamicResource Presentation.ThumbnailItemHeight}"/>
+                                        <Setter Property="Margin" Value="0,0,2,0"/>
                                         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                         <Setter Property="VerticalContentAlignment" Value="Stretch"/>
                                     </Style>
@@ -2819,10 +3617,11 @@
                                     <DataTemplate>
                                         <Grid ToolTip="{Binding Path}">
                                             <Grid.RowDefinitions>
-                                                <RowDefinition Height="58"/>
+                                                <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
                                             <Border Grid.Row="0"
+                                                    Height="{DynamicResource Presentation.ThumbnailImageHeight}"
                                                     Background="{DynamicResource UI.Brush.ControlBackground}"
                                                     BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
                                                     BorderThickness="1"
@@ -2835,7 +3634,7 @@
                                                        Margin="0,4,0,0"
                                                        Text="{Binding FileName}"
                                                        TextAlignment="Center"
-                                                       FontSize="11"
+                                                       FontSize="{DynamicResource Presentation.ThumbnailFontSize}"
                                                        TextTrimming="CharacterEllipsis"/>
                                         </Grid>
                                     </DataTemplate>
@@ -2946,13 +3745,14 @@
               Grid.ColumnSpan="4">
             <Border Width="360"
                   Padding="18"
-                  Background="White"
+                  Background="{DynamicResource UI.Brush.Surface}"
                   CornerRadius="12"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center">
                 <StackPanel>
                     <TextBlock x:Name="BusyTitleText"
                          Text="Working..."
+                         Foreground="{DynamicResource UI.Brush.Foreground}"
                          FontSize="20"
                          FontWeight="SemiBold"
                          Margin="0,0,0,12"/>
@@ -2961,6 +3761,7 @@
                            Width="260"
                            IsIndeterminate="True"/>
                     <TextBlock Text="Please wait..."
+                         Foreground="{DynamicResource UI.Brush.ForegroundMuted}"
                          FontSize="12"
                          Margin="0,12,0,0"
                          Opacity="0.7"/>

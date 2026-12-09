@@ -54,6 +54,10 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 IsExecuting = true;
                 await _execute(parameter).ConfigureAwait(false);
             }
+            catch (Exception ex)
+            {
+                BrakeDiscInspector_GUI_ROI.Util.GuiLog.Error("[command] Async command failed", ex);
+            }
             finally
             {
                 IsExecuting = false;

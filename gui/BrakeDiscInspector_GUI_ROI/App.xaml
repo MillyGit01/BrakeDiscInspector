@@ -10,19 +10,10 @@
                 <ResourceDictionary Source="Resources/Strings.xaml" />
                 <ResourceDictionary Source="Styles/GuiTokens.xaml" />
                 <ResourceDictionary Source="Styles/ThemeResources.xaml" />
-                <ResourceDictionary Source="Styles/Controls.xaml" />
                 <ui:ThemesDictionary Theme="Light" />
                 <ui:ControlsDictionary />
+                <ResourceDictionary Source="Styles/Controls.xaml" />
             </ResourceDictionary.MergedDictionaries>
-
-            <!-- Ensure SymbolIcons and FontIcons always have a valid numeric FontSize -->
-            <Style TargetType="{x:Type ui:FontIcon}">
-                <Setter Property="FontSize" Value="16" />
-            </Style>
-
-            <Style TargetType="{x:Type ui:SymbolIcon}">
-                <Setter Property="FontSize" Value="16" />
-            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

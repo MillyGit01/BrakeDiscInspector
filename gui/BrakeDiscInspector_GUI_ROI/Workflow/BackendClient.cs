@@ -418,7 +418,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 ["roi_id"] = roiId,
                 ["include_heatmap"] = includeHeatmap,
                 ["default_mm_per_px"] = defaultMmPerPx
-            };
+            }; 
 
             using var request = new HttpRequestMessage(HttpMethod.Post, "infer_dataset")
             {
@@ -485,13 +485,14 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             double mmPerPx,
             string imagePath,
             string? shapeJson = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool includeHeatmap = false)
         {
             if (!File.Exists(imagePath))
                 throw new FileNotFoundException("Inference image not found", imagePath);
 
             var bytes = await File.ReadAllBytesAsync(imagePath, ct).ConfigureAwait(false);
-            return await _InferMultipartAsync(roleId, roiId, mmPerPx, bytes, Path.GetFileName(imagePath), shapeJson, ct)
+            return await _InferMultipartAsync(roleId, roiId, mmPerPx, bytes, Path.GetFileName(imagePath), shapeJson, ct, includeHeatmap)
                    .ConfigureAwait(false);
         }
 
@@ -502,11 +503,12 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             Stream imageStream,
             string fileName,
             string? shapeJson = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool includeHeatmap = false)
         {
             if (imageStream == null) throw new ArgumentNullException(nameof(imageStream));
             var bytes = await ReadAllBytesAsync(imageStream, ct).ConfigureAwait(false);
-            return await _InferMultipartAsync(roleId, roiId, mmPerPx, bytes, fileName, shapeJson, ct)
+            return await _InferMultipartAsync(roleId, roiId, mmPerPx, bytes, fileName, shapeJson, ct, includeHeatmap)
                    .ConfigureAwait(false);
         }
 
@@ -517,12 +519,13 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             byte[] imageBytes,
             string fileName,
             string? shapeJson = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool includeHeatmap = false)
         {
             if (imageBytes == null || imageBytes.Length == 0)
                 throw new ArgumentException("Image bytes are required", nameof(imageBytes));
 
-            return await _InferMultipartAsync(roleId, roiId, mmPerPx, imageBytes, fileName, shapeJson, ct)
+            return await _InferMultipartAsync(roleId, roiId, mmPerPx, imageBytes, fileName, shapeJson, ct, includeHeatmap)
                    .ConfigureAwait(false);
         }
 
@@ -534,7 +537,8 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             byte[] imageBytes,
             string fileName,
             string? shapeJson,
-            CancellationToken ct)
+            CancellationToken ct,
+            bool includeHeatmap = false)
         {
             using var form = new MultipartFormDataContent();
             var effectiveRoleId = NormalizeRoleId(roleId, roiId);
@@ -561,6 +565,11 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             {
                 // Texto plano para FastAPI Form(str)
                 form.Add(new StringContent(shapeJson, Encoding.UTF8), "shape");
+            }
+
+            if (includeHeatmap)
+            {
+                form.Add(new StringContent("true", Encoding.UTF8), "include_heatmap");
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Post, "infer")

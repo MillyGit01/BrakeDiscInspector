@@ -25,7 +25,6 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         {
             _layoutName = string.IsNullOrWhiteSpace(layoutName) ? "DefaultLayout" : layoutName;
             RecipePathHelper.EnsureRecipeFolders(_layoutName);
-            Directory.CreateDirectory(ImagesRoot);
         }
 
         public string GetRoleRoiDirectory(string roleId, string roiId)

@@ -1,0 +1,55 @@
+DATA_BLOCK "DB_CellCycle"
+{ S7_Optimized_Access := 'FALSE' }
+VERSION : 0.1
+   VAR
+      StartCycle : Bool := FALSE;
+      StopCycle : Bool := FALSE;
+      ResetCycle : Bool := FALSE;
+      SimulateRobot : Bool := TRUE;
+      EnableGripperOutput : Bool := FALSE;
+      HoldReleaseAtDone : Bool := TRUE;
+      GripTime : Time := T#500MS;
+      ReleaseTime : Time := T#700MS;
+      RobotMoveTimeout : Time := T#30S;
+      VisionTimeout : Time := T#90S;
+      SimRobotDelay : Time := T#1S;
+      Active : Bool;
+      Done : Bool;
+      Error : Bool;
+      State : UInt;
+      ErrorCode : UInt;
+      CycleCounter : UDInt;
+      LastState : UInt;
+      StateChangeCounter : UDInt;
+      PrevStartCycle : Bool;
+      RobotCmdGoPickup : Bool;
+      RobotCmdGoTable : Bool;
+      RobotCmdClearTable : Bool;
+      RobotCmdGoTablePick : Bool;
+      RobotCmdGoReturn : Bool;
+      RobotAtPickup : Bool;
+      RobotAtTable : Bool;
+      RobotClearTable : Bool;
+      RobotAtTablePick : Bool;
+      RobotAtReturn : Bool;
+      RobotFault : Bool;
+      GripperReleaseCmd : Bool;
+      GripperReleaseOutput : Bool;
+      AutoCamStartPulse : Bool;
+      AutoCamWasActive : Bool;
+      VisionActive : Bool;
+      VisionFinishedOK : Bool;
+      VisionError : Bool;
+      VisionStep : USInt;
+      VisionShotIndex : USInt;
+      EncoderDeg : Real;
+      T_Grip {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      T_Release {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      T_RobotMove {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      T_Vision {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      T_SimRobot {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+
+BEGIN
+
+END_DATA_BLOCK

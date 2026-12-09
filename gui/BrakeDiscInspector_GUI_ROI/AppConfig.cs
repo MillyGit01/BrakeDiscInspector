@@ -51,6 +51,8 @@ namespace BrakeDiscInspector_GUI_ROI
             public bool Enabled { get; set; } = true;
             public bool AutoConnectOnStartup { get; set; }
             public bool AutoRunInspectionOnTrigger { get; set; }
+            public bool IgnoreInspectionResult { get; set; }
+            public bool SaveCyclePhotos { get; set; }
             public bool RequirePartPresent { get; set; } = true;
             public PlcSettings Plc { get; set; } = new();
             public CameraSettings Camera { get; set; } = new();
@@ -58,7 +60,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
         public sealed class PlcSettings
         {
-            public string Mode { get; set; } = "Simulation";
+            public string Mode { get; set; } = "Emulating";
             public string IpAddress { get; set; } = "192.168.0.1";
             public short Rack { get; set; } = 0;
             public short Slot { get; set; } = 1;
@@ -73,6 +75,8 @@ namespace BrakeDiscInspector_GUI_ROI
             public string Provider { get; set; } = "Disabled";
             public string Source { get; set; } = string.Empty;
             public string OutputDirectory { get; set; } = string.Empty;
+            public string Alias { get; set; } = "Camera 1";
+            public string SerialNumber { get; set; } = string.Empty;
             public int TimeoutMs { get; set; } = 5000;
         }
     }
@@ -247,6 +251,8 @@ namespace BrakeDiscInspector_GUI_ROI
                 target.Comms.Enabled = source.Comms.Enabled;
                 target.Comms.AutoConnectOnStartup = source.Comms.AutoConnectOnStartup;
                 target.Comms.AutoRunInspectionOnTrigger = source.Comms.AutoRunInspectionOnTrigger;
+                target.Comms.IgnoreInspectionResult = source.Comms.IgnoreInspectionResult;
+                target.Comms.SaveCyclePhotos = source.Comms.SaveCyclePhotos;
                 target.Comms.RequirePartPresent = source.Comms.RequirePartPresent;
 
                 if (source.Comms.Plc != null)
@@ -302,6 +308,16 @@ namespace BrakeDiscInspector_GUI_ROI
                         target.Comms.Camera.OutputDirectory = source.Comms.Camera.OutputDirectory;
                     }
 
+                    if (!string.IsNullOrWhiteSpace(source.Comms.Camera.Alias))
+                    {
+                        target.Comms.Camera.Alias = source.Comms.Camera.Alias;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(source.Comms.Camera.SerialNumber))
+                    {
+                        target.Comms.Camera.SerialNumber = source.Comms.Camera.SerialNumber;
+                    }
+
                     if (source.Comms.Camera.TimeoutMs > 0)
                     {
                         target.Comms.Camera.TimeoutMs = source.Comms.Camera.TimeoutMs;
@@ -344,6 +360,8 @@ namespace BrakeDiscInspector_GUI_ROI
             OverrideString("BDI_CAMERA_PROVIDER", value => config.Comms.Camera.Provider = value);
             OverrideString("BDI_CAMERA_SOURCE", value => config.Comms.Camera.Source = value);
             OverrideString("BDI_CAMERA_OUTPUT_DIR", value => config.Comms.Camera.OutputDirectory = value);
+            OverrideString("BDI_CAMERA_ALIAS", value => config.Comms.Camera.Alias = value);
+            OverrideString("BDI_CAMERA_SERIAL", value => config.Comms.Camera.SerialNumber = value);
             OverrideInt("BDI_CAMERA_TIMEOUT_MS", value => config.Comms.Camera.TimeoutMs = Math.Max(1, value));
         }
 

@@ -12,10 +12,9 @@
                    FontWeight="SemiBold"
                    Margin="0,6,0,4"/>
         <ListBox ItemsSource="{Binding ItemsSource, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:DatasetPreviewStripView}}}"
+                 Style="{StaticResource ThumbnailStripListBoxStyle}"
                  SelectedItem="{Binding SelectedItem, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:DatasetPreviewStripView}}, Mode=TwoWay}"
-                 BorderThickness="0"
-                 Background="Transparent"
-                 Height="110"
+                 Height="104"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
                  ScrollViewer.VerticalScrollBarVisibility="Disabled">
             <ListBox.ItemsPanel>
@@ -24,33 +23,11 @@
                 </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
             <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
-                    <Setter Property="Margin" Value="0,0,8,0"/>
-                    <Setter Property="Padding" Value="0"/>
-                    <Setter Property="BorderBrush" Value="#303030"/>
-                    <Setter Property="BorderThickness" Value="1"/>
-                    <Setter Property="Background" Value="Transparent"/>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource ThumbnailListBoxItemStyle}">
+                    <Setter Property="Width" Value="124"/>
+                    <Setter Property="Height" Value="94"/>
                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                     <Setter Property="VerticalContentAlignment" Value="Stretch"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ListBoxItem">
-                                <Border x:Name="SelectionBorder"
-                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                        Background="{TemplateBinding Background}">
-                                    <ContentPresenter/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="SelectionBorder" Property="BorderBrush" Value="#2D89EF"/>
-                                        <Setter TargetName="SelectionBorder" Property="BorderThickness" Value="2"/>
-                                        <Setter TargetName="SelectionBorder" Property="Background" Value="#332D89EF"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
                 </Style>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>

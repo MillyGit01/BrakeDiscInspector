@@ -45,7 +45,7 @@ namespace BrakeDiscInspector_GUI_ROI
         private Point _rotationPivotWorld;
         private UIElement? _rotationReferenceElement;
         private double _rotationPointerAngleAtDragStartDeg;
-        private const double RotationThumbSize = 28.0;
+        private const double RotationThumbSize = 32.0;
 
         public RoiAdorner(UIElement adornedElement, RoiOverlay overlay, Action<RoiAdornerChangeKind, RoiModel> onChanged, Action<string> log)
             : base(adornedElement)
@@ -68,20 +68,20 @@ namespace BrakeDiscInspector_GUI_ROI
                 _corners[i] = new Thumb();
             }
 
-            StyleThumb(_corners[0], 8, 8, 8, 8, Cursors.SizeAll);
-            StyleThumb(_corners[2], 8, 8, 8, 8, Cursors.SizeAll);
-            StyleThumb(_corners[3], 8, 8, 8, 8, Cursors.SizeAll);
+            StyleThumb(_corners[0], 12, 12, 12, 12, Cursors.SizeAll);
+            StyleThumb(_corners[2], 12, 12, 12, 12, Cursors.SizeAll);
+            StyleThumb(_corners[3], 12, 12, 12, 12, Cursors.SizeAll);
 
             _rotationThumb = _corners[1];
             StyleRotationThumb(_rotationThumb);
             for (int i = 0; i < 4; i++)
             {
                 _edges[i] = new Thumb();
-                StyleThumb(_edges[i], 6, 6, 6, 6, Cursors.SizeAll);
+                StyleThumb(_edges[i], 12, 12, 12, 12, Cursors.SizeAll);
             }
 
             _innerRadiusThumb = new Thumb();
-            StyleThumb(_innerRadiusThumb, 10, 10, 10, 10, Cursors.SizeWE);
+            StyleThumb(_innerRadiusThumb, 12, 12, 12, 12, Cursors.SizeWE);
             _innerRadiusThumb.Visibility = Visibility.Collapsed;
 
             // Eventos
@@ -596,15 +596,15 @@ namespace BrakeDiscInspector_GUI_ROI
             t.Height = h > 0 ? h : 20;
             t.MinWidth = mw;
             t.MinHeight = mh;
-            t.Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
-            t.BorderBrush = Brushes.White;
-            t.BorderThickness = new Thickness(1);
-            t.Opacity = (w == 0 && h == 0) ? 0.0 : 0.8; // moveThumb transparente
+            t.Background = Brushes.Transparent;
+            t.BorderBrush = Brushes.Transparent;
+            t.BorderThickness = new Thickness(0);
+            t.Opacity = (w == 0 && h == 0) ? 0.0 : 1.0; // moveThumb transparente
             t.Margin = new Thickness(mL, mT, mR, mB);
 
             if (w > 0 && h > 0)
             {
-                t.Template = CreateSquareThumbTemplate(t.Background, t.BorderBrush, t.BorderThickness.Left);
+                t.Template = CreateResizeHandleTemplate();
             }
         }
 
@@ -624,14 +624,40 @@ namespace BrakeDiscInspector_GUI_ROI
             thumb.Template = CreateArcThumbTemplate();
         }
 
-        private static ControlTemplate CreateSquareThumbTemplate(Brush fill, Brush stroke, double thickness)
+        private static ControlTemplate CreateResizeHandleTemplate()
         {
             var template = new ControlTemplate(typeof(Thumb));
-            var rectFactory = new FrameworkElementFactory(typeof(Rectangle));
-            rectFactory.SetValue(Shape.FillProperty, fill);
-            rectFactory.SetValue(Shape.StrokeProperty, stroke);
-            rectFactory.SetValue(Shape.StrokeThicknessProperty, thickness);
-            template.VisualTree = rectFactory;
+            var canvas = new FrameworkElementFactory(typeof(Canvas));
+            canvas.SetValue(FrameworkElement.WidthProperty, 12.0);
+            canvas.SetValue(FrameworkElement.HeightProperty, 12.0);
+            canvas.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+
+            var hitArea = new FrameworkElementFactory(typeof(Ellipse));
+            hitArea.SetValue(FrameworkElement.WidthProperty, 12.0);
+            hitArea.SetValue(FrameworkElement.HeightProperty, 12.0);
+            hitArea.SetValue(Shape.FillProperty, Brushes.Transparent);
+            canvas.AppendChild(hitArea);
+
+            var halo = new FrameworkElementFactory(typeof(Ellipse));
+            halo.SetValue(FrameworkElement.WidthProperty, 9.0);
+            halo.SetValue(FrameworkElement.HeightProperty, 9.0);
+            halo.SetValue(Canvas.LeftProperty, 1.5);
+            halo.SetValue(Canvas.TopProperty, 1.5);
+            halo.SetValue(Shape.FillProperty, new SolidColorBrush(Color.FromArgb(210, 255, 255, 255)));
+            halo.SetValue(Shape.StrokeProperty, new SolidColorBrush(Color.FromArgb(230, 20, 20, 20)));
+            halo.SetValue(Shape.StrokeThicknessProperty, 1.0);
+            canvas.AppendChild(halo);
+
+            var center = new FrameworkElementFactory(typeof(Ellipse));
+            center.SetValue(FrameworkElement.WidthProperty, 3.4);
+            center.SetValue(FrameworkElement.HeightProperty, 3.4);
+            center.SetValue(Canvas.LeftProperty, 4.3);
+            center.SetValue(Canvas.TopProperty, 4.3);
+            center.SetValue(Shape.FillProperty, new SolidColorBrush(Color.FromRgb(0, 168, 255)));
+            center.SetValue(Shape.StrokeProperty, Brushes.Transparent);
+            canvas.AppendChild(center);
+
+            template.VisualTree = canvas;
             return template;
         }
 
@@ -643,32 +669,38 @@ namespace BrakeDiscInspector_GUI_ROI
             canvas.SetValue(FrameworkElement.HeightProperty, RotationThumbSize);
             canvas.SetValue(UIElement.ClipToBoundsProperty, false);
 
-            var background = new FrameworkElementFactory(typeof(Ellipse));
-            background.SetValue(FrameworkElement.WidthProperty, 24.0);
-            background.SetValue(FrameworkElement.HeightProperty, 24.0);
-            background.SetValue(Canvas.LeftProperty, 2.0);
-            background.SetValue(Canvas.TopProperty, 2.0);
-            background.SetValue(Shape.FillProperty, new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)));
-            background.SetValue(Shape.StrokeProperty, Brushes.Black);
-            background.SetValue(Shape.StrokeThicknessProperty, 1.2);
-            canvas.AppendChild(background);
+            var hitArea = new FrameworkElementFactory(typeof(Rectangle));
+            hitArea.SetValue(FrameworkElement.WidthProperty, RotationThumbSize);
+            hitArea.SetValue(FrameworkElement.HeightProperty, RotationThumbSize);
+            hitArea.SetValue(Shape.FillProperty, Brushes.Transparent);
+            canvas.AppendChild(hitArea);
+
+            var outline = new FrameworkElementFactory(typeof(Path));
+            outline.SetValue(Shape.StrokeProperty, new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)));
+            outline.SetValue(Shape.StrokeThicknessProperty, 5.0);
+            outline.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Round);
+            outline.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Round);
+            outline.SetValue(Shape.StrokeLineJoinProperty, PenLineJoin.Round);
+            outline.SetValue(Path.DataProperty, Geometry.Parse("M9,20 A9,9 0 1 1 23,12"));
+            canvas.AppendChild(outline);
 
             var arcPath = new FrameworkElementFactory(typeof(Path));
             arcPath.SetValue(Shape.StrokeProperty, Brushes.Black);
-            arcPath.SetValue(Shape.StrokeThicknessProperty, 2.0);
+            arcPath.SetValue(Shape.StrokeThicknessProperty, 2.3);
             arcPath.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Round);
             arcPath.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Round);
-            arcPath.SetValue(Path.DataProperty, Geometry.Parse("M8,18 A8,8 0 0 1 20,10"));
+            arcPath.SetValue(Shape.StrokeLineJoinProperty, PenLineJoin.Round);
+            arcPath.SetValue(Path.DataProperty, Geometry.Parse("M9,20 A9,9 0 1 1 23,12"));
             canvas.AppendChild(arcPath);
 
-            var arrowStart = new FrameworkElementFactory(typeof(Path));
-            arrowStart.SetValue(Shape.FillProperty, Brushes.Black);
-            arrowStart.SetValue(Path.DataProperty, Geometry.Parse("M8,18 L8,13 L12,17 Z"));
-            canvas.AppendChild(arrowStart);
+            var arrowOutline = new FrameworkElementFactory(typeof(Path));
+            arrowOutline.SetValue(Shape.FillProperty, new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)));
+            arrowOutline.SetValue(Path.DataProperty, Geometry.Parse("M24,11 L23,20 L16,15 Z"));
+            canvas.AppendChild(arrowOutline);
 
             var arrowEnd = new FrameworkElementFactory(typeof(Path));
             arrowEnd.SetValue(Shape.FillProperty, Brushes.Black);
-            arrowEnd.SetValue(Path.DataProperty, Geometry.Parse("M20,10 L15,10 L19,14 Z"));
+            arrowEnd.SetValue(Path.DataProperty, Geometry.Parse("M24,11 L22.8,18.2 L17.2,14.7 Z"));
             canvas.AppendChild(arrowEnd);
 
             template.VisualTree = canvas;

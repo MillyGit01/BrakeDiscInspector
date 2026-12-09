@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using Brushes = System.Windows.Media.Brushes;
 using Cursors = System.Windows.Input.Cursors;
 using Size = System.Windows.Size;
@@ -59,10 +60,47 @@ namespace BrakeDiscInspector_GUI_ROI.Models
             {
                 Width = 12,
                 Height = 12,
-                Background = Brushes.White,
-                BorderBrush = Brushes.Black,
-                BorderThickness = new Thickness(1)
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Template = CreateResizeHandleTemplate()
             };
+        }
+
+        private static ControlTemplate CreateResizeHandleTemplate()
+        {
+            var template = new ControlTemplate(typeof(Thumb));
+            var canvas = new FrameworkElementFactory(typeof(Canvas));
+            canvas.SetValue(FrameworkElement.WidthProperty, 12.0);
+            canvas.SetValue(FrameworkElement.HeightProperty, 12.0);
+            canvas.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+
+            var hitArea = new FrameworkElementFactory(typeof(Ellipse));
+            hitArea.SetValue(FrameworkElement.WidthProperty, 12.0);
+            hitArea.SetValue(FrameworkElement.HeightProperty, 12.0);
+            hitArea.SetValue(Shape.FillProperty, Brushes.Transparent);
+            canvas.AppendChild(hitArea);
+
+            var halo = new FrameworkElementFactory(typeof(Ellipse));
+            halo.SetValue(FrameworkElement.WidthProperty, 9.0);
+            halo.SetValue(FrameworkElement.HeightProperty, 9.0);
+            halo.SetValue(Canvas.LeftProperty, 1.5);
+            halo.SetValue(Canvas.TopProperty, 1.5);
+            halo.SetValue(Shape.FillProperty, new SolidColorBrush(Color.FromArgb(210, 255, 255, 255)));
+            halo.SetValue(Shape.StrokeProperty, new SolidColorBrush(Color.FromArgb(230, 20, 20, 20)));
+            halo.SetValue(Shape.StrokeThicknessProperty, 1.0);
+            canvas.AppendChild(halo);
+
+            var center = new FrameworkElementFactory(typeof(Ellipse));
+            center.SetValue(FrameworkElement.WidthProperty, 3.4);
+            center.SetValue(FrameworkElement.HeightProperty, 3.4);
+            center.SetValue(Canvas.LeftProperty, 4.3);
+            center.SetValue(Canvas.TopProperty, 4.3);
+            center.SetValue(Shape.FillProperty, new SolidColorBrush(Color.FromRgb(0, 168, 255)));
+            canvas.AppendChild(center);
+
+            template.VisualTree = canvas;
+            return template;
         }
 
         protected override int VisualChildrenCount => _visuals.Count;

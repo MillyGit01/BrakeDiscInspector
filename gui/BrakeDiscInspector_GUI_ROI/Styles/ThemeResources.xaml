@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Accent color (change this key when switching theme if needed) -->
-    <Color x:Key="UI.Color.Accent">#39FF14</Color>
+    <Color x:Key="UI.Color.Accent">#0F6CBD</Color>
 
     <!-- Accent brush derived from the accent color -->
     <SolidColorBrush x:Key="UI.Brush.Accent"

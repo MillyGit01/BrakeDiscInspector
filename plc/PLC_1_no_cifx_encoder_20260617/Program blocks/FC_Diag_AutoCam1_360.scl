@@ -1,0 +1,536 @@
+﻿FUNCTION "FC_Diag_AutoCam1_360" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+
+BEGIN
+	
+	// =========================================================
+	// Manual rotate test hook
+	// =========================================================
+	"DB_Diag_AutoCam1_360".ManualTestLastControlWord := "Control_Word";
+	"DB_Diag_AutoCam1_360".ManualTestLastSpeedSetpoint := "Speed_Setpoint";
+	"DB_Diag_AutoCam1_360".ManualTestLastStatusWord := "Status_Word";
+	"DB_Diag_AutoCam1_360".ManualTestLastActualSpeed := "Actual_Speed";
+	"DB_Diag_AutoCam1_360".ManualTestLastMarcha := "DB_Movimiento_Giro".Marcha;
+	"DB_Diag_AutoCam1_360".ManualTestLastVelocidadConsigna := "DB_Movimiento_Giro".Velocidad_Consigna;
+	"DB_Diag_AutoCam1_360".ManualTestLastErrorVariador := "DB_Alarmas".Error_Variador;
+	"DB_Diag_AutoCam1_360".ManualTestLastWarningVariador := "DB_Alarmas".Warning_Variador;
+	
+	IF "DB_Diag_AutoCam1_360".ManualTestEnable THEN
+	    "PC_PLC".GIRO := "DB_Diag_AutoCam1_360".ManualTestRun;
+	    IF "DB_Diag_AutoCam1_360".ManualTestSpeedByte = BYTE#0 THEN
+	        "PC_PLC".Velocidad := BYTE#16#64;
+	    ELSE
+	        "PC_PLC".Velocidad := "DB_Diag_AutoCam1_360".ManualTestSpeedByte;
+	    END_IF;
+	    "PC_PLC".GiroPinza := "DB_Diag_AutoCam1_360".ManualTestAngleDeg;
+	    "DB_Movimiento_Giro".Reset_Fallos := "DB_Diag_AutoCam1_360".ManualTestResetFaults;
+	    
+	    IF "DB_Diag_AutoCam1_360".ManualTestDefaultSpeed > UINT#0 THEN
+	        "DB_Movimiento_Giro".Velocidad_Manual_Default := "DB_Diag_AutoCam1_360".ManualTestDefaultSpeed;
+	    END_IF;
+	    
+	    IF "DB_Diag_AutoCam1_360".ManualTestForceSinEncoder THEN
+	        "DB_Movimiento_Giro".SinEncoder := TRUE;
+	    END_IF;
+	    
+	    "DB_Diag_AutoCam1_360".ManualTestApplied := TRUE;
+	    "DB_Diag_AutoCam1_360".ManualTestDiagCode := UINT#100;
+	    "DB_Diag_AutoCam1_360".ManualTestApplyCounter := "DB_Diag_AutoCam1_360".ManualTestApplyCounter + 1;
+	    
+	    IF "DB_Diag_AutoCam1_360".ManualTestRun AND NOT "DB_Diag_AutoCam1_360".ManualTestPrevRun THEN
+	        "DB_Diag_AutoCam1_360".ManualTestRunRiseCounter := "DB_Diag_AutoCam1_360".ManualTestRunRiseCounter + 1;
+	        "DB_Diag_AutoCam1_360".ManualTestDiagCode := UINT#101;
+	    END_IF;
+	    
+	    IF NOT "DB_Diag_AutoCam1_360".ManualTestRun AND "DB_Diag_AutoCam1_360".ManualTestPrevRun THEN
+	        "DB_Diag_AutoCam1_360".ManualTestRunFallCounter := "DB_Diag_AutoCam1_360".ManualTestRunFallCounter + 1;
+	        "DB_Diag_AutoCam1_360".ManualTestDiagCode := UINT#102;
+	    END_IF;
+	ELSE
+	    "DB_Diag_AutoCam1_360".ManualTestApplied := FALSE;
+	    "DB_Diag_AutoCam1_360".ManualTestDiagCode := UINT#0;
+	END_IF;
+	
+	"DB_Diag_AutoCam1_360".ManualTestEffectiveRun := "PC_PLC".GIRO;
+	"DB_Diag_AutoCam1_360".ManualTestEffectiveSpeedByte := "PC_PLC".Velocidad;
+	"DB_Diag_AutoCam1_360".ManualTestEffectiveDefaultSpeed := "DB_Movimiento_Giro".Velocidad_Manual_Default;
+	"DB_Diag_AutoCam1_360".ManualTestEffectiveAngleDeg := "PC_PLC".GiroPinza;
+	"DB_Diag_AutoCam1_360".ManualTestPrevRun := "DB_Diag_AutoCam1_360".ManualTestRun;
+	
+	// =========================================================
+	// Encoder position conversion
+	// =========================================================
+	IF "DB_Movimiento_Giro".PulsosPorVuelta <> 0.0 THEN
+	    "DB_Movimiento_Giro".Posición_Actual :=
+	    (DINT_TO_REAL("Encoder") / "DB_Movimiento_Giro".PulsosPorVuelta) * 360.0;
+	END_IF;
+	
+	// =========================================================
+	// Espejo de estados
+	// =========================================================
+	"DB_Diag_AutoCam1_360".StartCmd := "PC_PLC".RESERVA2;
+	"DB_Diag_AutoCam1_360".AckCambioCam1 := "DB_Activaciones".AckCambioCam1;
+	"DB_Diag_AutoCam1_360".TriggerAckCam1 := "PC_PLC".Trigger2;
+	"DB_Diag_AutoCam1_360".AcquisitionErrorCam1 := "PC_PLC".ALARMA;
+	
+	"DB_Diag_AutoCam1_360".Active := "FB_AutoCam1_360_DB".Active;
+	"DB_Diag_AutoCam1_360".Error := "FB_AutoCam1_360_DB".Error;
+	"DB_Diag_AutoCam1_360".FinishedOK := "FB_AutoCam1_360_DB".FinishedOK;
+	"DB_Diag_AutoCam1_360".Step := "FB_AutoCam1_360_DB".Step;
+	"DB_Diag_AutoCam1_360".ShotIndex := "FB_AutoCam1_360_DB".ShotIndex;
+	"DB_Diag_AutoCam1_360".PulseTrigger1 := "FB_AutoCam1_360_DB".PulseTrigger1;
+	"DB_Diag_AutoCam1_360".CmdGiro := "FB_AutoCam1_360_DB".CmdGiro;
+	
+	"DB_Diag_AutoCam1_360".GiroEnMarcha := "DB_Movimiento_Giro".Marcha;
+	"DB_Diag_AutoCam1_360".Marcha := "DB_Movimiento_Giro".Marcha;
+	"DB_Diag_AutoCam1_360".SinEncoder := "DB_Movimiento_Giro".SinEncoder;
+	"DB_Diag_AutoCam1_360".VelocidadPantalla := "DB_Movimiento_Giro".Velocidad_Pantalla;
+	"DB_Diag_AutoCam1_360".VelocidadConsigna := "DB_Movimiento_Giro".Velocidad_Consigna;
+	"DB_Diag_AutoCam1_360".AnguloObjetivo := "DB_Movimiento_Giro".Angulo_Objetivo;
+	"DB_Diag_AutoCam1_360".PosicionActual := "DB_Movimiento_Giro".Posición_Actual;
+	"DB_Diag_AutoCam1_360".TiempoGiroQ := "TiempoGiro".Q;
+	"DB_Diag_AutoCam1_360".TiempoGiroPT_ms := TIME_TO_DINT("TiempoGiro".PT);
+	"DB_Diag_AutoCam1_360".PcGiroCommand := "PC_PLC".GIRO;
+	"DB_Diag_AutoCam1_360".ManualSpeedDefault := "DB_Movimiento_Giro".Velocidad_Manual_Default;
+	"DB_Diag_AutoCam1_360".ManualSpeedFallbackActive :=
+	"PC_PLC".GIRO AND
+	NOT "FB_AutoCam1_360_DB".Active AND
+	("PC_PLC".Velocidad = BYTE#0);
+	"DB_Diag_AutoCam1_360".RotateNoSpeed :=
+	"PC_PLC".GIRO AND
+	("DB_Movimiento_Giro".Velocidad_Consigna = UINT#0);
+
+	IF "DB_Diag_AutoCam1_360".PcGiroCommand
+	    AND NOT "DB_Diag_AutoCam1_360".PrevPcGiroCommand THEN
+	    "DB_Diag_AutoCam1_360".CntPcGiroRise :=
+	    "DB_Diag_AutoCam1_360".CntPcGiroRise + 1;
+	END_IF;
+
+	IF NOT "DB_Diag_AutoCam1_360".PcGiroCommand
+	    AND "DB_Diag_AutoCam1_360".PrevPcGiroCommand THEN
+	    "DB_Diag_AutoCam1_360".CntPcGiroFall :=
+	    "DB_Diag_AutoCam1_360".CntPcGiroFall + 1;
+	END_IF;
+
+	IF "DB_Diag_AutoCam1_360".ManualSpeedFallbackActive
+	    AND NOT "DB_Diag_AutoCam1_360".PrevManualSpeedFallbackActive THEN
+	    "DB_Diag_AutoCam1_360".CntManualSpeedFallbackRise :=
+	    "DB_Diag_AutoCam1_360".CntManualSpeedFallbackRise + 1;
+	END_IF;
+	
+	"DB_Diag_AutoCam1_360".InspectionCompleteCam1 := "PC_PLC".Trigger2;
+	"DB_Diag_AutoCam1_360".MarchaFoto1 := "DB_Activaciones".Marcha_Foto_1;
+	"DB_Diag_AutoCam1_360".MemInspectionCompleteCam1_Anterior := "DB_Activaciones".MemInspectionCompleteCam1_Anterior;
+	"DB_Diag_AutoCam1_360".TriggerAckCam1Rise := "DB_Activaciones".TriggerAckCam1_Rise;
+	"DB_Diag_AutoCam1_360".TriggerAckCam1Fall := "DB_Activaciones".TriggerAckCam1_Fall;
+	
+	// =========================================================
+	// Espejo prefase Cam2 / AutoCam1_360
+	// =========================================================
+	
+	"DB_Diag_AutoCam1_360".MarchaFoto2 :=
+	"DB_Activaciones".Marcha_Foto_2;
+	
+	"DB_Diag_AutoCam1_360".AckCambioCam2 :=
+	"DB_Activaciones".AckCambioCam2;
+	
+	"DB_Diag_AutoCam1_360".InspectionCompleteCam2 :=
+	"PC_PLC"."ESTACION 2 FINALIZADO";
+	
+	"DB_Diag_AutoCam1_360".StartCmdAutoCam1FB :=
+	"DB_Activaciones".StartCmd_AutoCam1_360_FB;
+	
+	"DB_Diag_AutoCam1_360".TriggerCam2Out :=
+	"PLC_PC".TriggerAck_Cam2;
+	
+	// =========================================================
+	// Espejo de words y estados del Altivar
+	// =========================================================
+	"DB_Diag_AutoCam1_360".ControlWord := "Control_Word";
+	"DB_Diag_AutoCam1_360".StatusWord := "Status_Word";
+	"DB_Diag_AutoCam1_360".SpeedSetpointWord := "Speed_Setpoint";
+	
+	"DB_Diag_AutoCam1_360".VelocidadAlcanzada := "DB_Movimiento_Giro".Velocidad_Alcanzada;
+	"DB_Diag_AutoCam1_360".ErrorVariador := "DB_Alarmas".Error_Variador;
+	"DB_Diag_AutoCam1_360".WarningVariador := "DB_Alarmas".Warning_Variador;
+	
+	// =========================================================
+	// Diagnóstico fino de handshake Cam1 / AutoCam1_360
+	// =========================================================
+	
+	"DB_Diag_AutoCam1_360".TriggerCam1Out := "PLC_PC".TriggerAck_Cam1_obsolete;
+	"DB_Diag_AutoCam1_360".InspectionCompleteRawCam1 := "PC_PLC".Trigger2;
+	"DB_Diag_AutoCam1_360".AckCambioCam1ToFB := "DB_Activaciones".AckCambioCam1;
+	
+	"DB_Diag_AutoCam1_360".AckCambioCam1Expr :=
+	"DB_Activaciones".Marcha_Foto_1 AND
+	("PC_PLC".Trigger2 <> "DB_Activaciones".MemInspectionCompleteCam1_Anterior);
+	
+	"DB_Diag_AutoCam1_360".LastShotIndexDiag := "FB_AutoCam1_360_DB".ShotIndex;
+	"DB_Diag_AutoCam1_360".LastStepDiag := "FB_AutoCam1_360_DB".Step;
+	
+	// Flanco de trigger Cam1 hacia la GUI
+	IF "DB_Diag_AutoCam1_360".TriggerCam1Out
+	    AND NOT "DB_Diag_AutoCam1_360".PrevTriggerCam1Out THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntTriggerCam1Rise :=
+	    "DB_Diag_AutoCam1_360".CntTriggerCam1Rise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastDiagCode := UINT#201;
+	END_IF;
+	
+	IF NOT "DB_Diag_AutoCam1_360".TriggerCam1Out
+	    AND "DB_Diag_AutoCam1_360".PrevTriggerCam1Out THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntTriggerCam1Fall :=
+	    "DB_Diag_AutoCam1_360".CntTriggerCam1Fall + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastDiagCode := UINT#202;
+	END_IF;
+	
+	// Flanco RAW de Trigger2 desde la GUI, independiente de Marcha_Foto_1
+	IF "PC_PLC".Trigger2
+	    AND NOT "DB_Diag_AutoCam1_360".PrevInspectionCompleteRawCam1 THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntInspectionRawRise :=
+	    "DB_Diag_AutoCam1_360".CntInspectionRawRise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastDiagCode := UINT#203;
+	END_IF;
+	
+	IF NOT "PC_PLC".Trigger2
+	    AND "DB_Diag_AutoCam1_360".PrevInspectionCompleteRawCam1 THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntInspectionRawFall :=
+	    "DB_Diag_AutoCam1_360".CntInspectionRawFall + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastDiagCode := UINT#204;
+	END_IF;
+	
+	// Flanco de expresión que debería generar AckCambioCam1
+	IF "DB_Diag_AutoCam1_360".AckCambioCam1Expr
+	    AND NOT "DB_Diag_AutoCam1_360".PrevAckCambioCam1Expr THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntAckExprRise :=
+	    "DB_Diag_AutoCam1_360".CntAckExprRise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastDiagCode := UINT#205;
+	END_IF;
+	
+	// Flancos reales de AckCambioCam1
+	IF "DB_Activaciones".AckCambioCam1
+	    AND NOT "DB_Diag_AutoCam1_360".PrevAckCambioCam1 THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntAckCambioRise :=
+	    "DB_Diag_AutoCam1_360".CntAckCambioRise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastDiagCode := UINT#206;
+	END_IF;
+	
+	IF NOT "DB_Activaciones".AckCambioCam1
+	    AND "DB_Diag_AutoCam1_360".PrevAckCambioCam1 THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntAckCambioFall :=
+	    "DB_Diag_AutoCam1_360".CntAckCambioFall + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastDiagCode := UINT#207;
+	END_IF;
+	
+	// Vigilancia Step 20
+	IF "FB_AutoCam1_360_DB".Active
+	    AND ("FB_AutoCam1_360_DB".Step = USINT#20) THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntStep20Cycles :=
+	    "DB_Diag_AutoCam1_360".CntStep20Cycles + 1;
+	    
+	    IF "DB_Diag_AutoCam1_360".AckCambioCam1Expr THEN
+	        "DB_Diag_AutoCam1_360".CntStep20WithInspectionChange :=
+	        "DB_Diag_AutoCam1_360".CntStep20WithInspectionChange + 1;
+	    END_IF;
+	    
+	    IF NOT "DB_Activaciones".AckCambioCam1 THEN
+	        "DB_Diag_AutoCam1_360".CntStep20WithoutAck :=
+	        "DB_Diag_AutoCam1_360".CntStep20WithoutAck + 1;
+	    END_IF;
+	END_IF;
+	
+	// Actualización de previos
+	"DB_Diag_AutoCam1_360".PrevTriggerCam1Out :=
+	"DB_Diag_AutoCam1_360".TriggerCam1Out;
+	
+	"DB_Diag_AutoCam1_360".PrevInspectionCompleteRawCam1 :=
+	"PC_PLC".Trigger2;
+
+	"DB_Diag_AutoCam1_360".PrevPcGiroCommand :=
+	"DB_Diag_AutoCam1_360".PcGiroCommand;
+
+	"DB_Diag_AutoCam1_360".PrevManualSpeedFallbackActive :=
+	"DB_Diag_AutoCam1_360".ManualSpeedFallbackActive;
+	
+	"DB_Diag_AutoCam1_360".PrevAckCambioCam1 :=
+	"DB_Activaciones".AckCambioCam1;
+	
+	"DB_Diag_AutoCam1_360".PrevAckCambioCam1Expr :=
+	"DB_Diag_AutoCam1_360".AckCambioCam1Expr;
+	
+	// =========================================================
+	// Flancos y contadores de secuencia
+	// =========================================================
+	IF "DB_Diag_AutoCam1_360".StartCmd AND NOT "DB_Diag_AutoCam1_360".Prev_StartCmd THEN
+	    "DB_Diag_AutoCam1_360".Cnt_StartCmdRise := "DB_Diag_AutoCam1_360".Cnt_StartCmdRise + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 1;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".AckCambioCam1 AND NOT "DB_Diag_AutoCam1_360".Prev_AckCambioCam1 THEN
+	    "DB_Diag_AutoCam1_360".Cnt_AckCambioCam1 := "DB_Diag_AutoCam1_360".Cnt_AckCambioCam1 + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 2;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".PulseTrigger1 AND NOT "DB_Diag_AutoCam1_360".Prev_PulseTrigger1 THEN
+	    "DB_Diag_AutoCam1_360".Cnt_PulseTrigger1 := "DB_Diag_AutoCam1_360".Cnt_PulseTrigger1 + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 3;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".CmdGiro AND NOT "DB_Diag_AutoCam1_360".Prev_CmdGiro THEN
+	    "DB_Diag_AutoCam1_360".Cnt_CmdGiroRise := "DB_Diag_AutoCam1_360".Cnt_CmdGiroRise + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 4;
+	END_IF;
+	
+	IF NOT "DB_Diag_AutoCam1_360".CmdGiro AND "DB_Diag_AutoCam1_360".Prev_CmdGiro THEN
+	    "DB_Diag_AutoCam1_360".Cnt_CmdGiroFall := "DB_Diag_AutoCam1_360".Cnt_CmdGiroFall + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 5;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".Marcha AND NOT "DB_Diag_AutoCam1_360".Prev_Marcha THEN
+	    "DB_Diag_AutoCam1_360".Cnt_MarchaRise := "DB_Diag_AutoCam1_360".Cnt_MarchaRise + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 6;
+	END_IF;
+	
+	IF NOT "DB_Diag_AutoCam1_360".Marcha AND "DB_Diag_AutoCam1_360".Prev_Marcha THEN
+	    "DB_Diag_AutoCam1_360".Cnt_MarchaFall := "DB_Diag_AutoCam1_360".Cnt_MarchaFall + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 7;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".Error AND NOT "DB_Diag_AutoCam1_360".Prev_Error THEN
+	    "DB_Diag_AutoCam1_360".Cnt_ErrorRise := "DB_Diag_AutoCam1_360".Cnt_ErrorRise + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 8;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".FinishedOK AND NOT "DB_Diag_AutoCam1_360".Prev_FinishedOK THEN
+	    "DB_Diag_AutoCam1_360".Cnt_FinishedOKRise := "DB_Diag_AutoCam1_360".Cnt_FinishedOKRise + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 9;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".Step <> "DB_Diag_AutoCam1_360".Prev_Step THEN
+	    "DB_Diag_AutoCam1_360".Cnt_StepChange := "DB_Diag_AutoCam1_360".Cnt_StepChange + 1;
+	    "DB_Diag_AutoCam1_360".LastStep := "DB_Diag_AutoCam1_360".Step;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := UINT#100 + USINT_TO_UINT("DB_Diag_AutoCam1_360".Step);
+	END_IF;
+	
+	
+	IF "DB_Diag_AutoCam1_360".InspectionCompleteCam1 AND NOT "DB_Diag_AutoCam1_360".PrevInspectionCompleteCam1 THEN
+	    "DB_Diag_AutoCam1_360".CntInspectionCompleteRise := "DB_Diag_AutoCam1_360".CntInspectionCompleteRise + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 30;
+	END_IF;
+	
+	IF NOT "DB_Diag_AutoCam1_360".InspectionCompleteCam1 AND "DB_Diag_AutoCam1_360".PrevInspectionCompleteCam1 THEN
+	    "DB_Diag_AutoCam1_360".CntInspectionCompleteFall := "DB_Diag_AutoCam1_360".CntInspectionCompleteFall + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 31;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".MarchaFoto1 AND NOT "DB_Diag_AutoCam1_360".PrevMarchaFoto1 THEN
+	    "DB_Diag_AutoCam1_360".CntMarchaFoto1Rise := "DB_Diag_AutoCam1_360".CntMarchaFoto1Rise + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 32;
+	END_IF;
+	
+	IF NOT "DB_Diag_AutoCam1_360".MarchaFoto1 AND "DB_Diag_AutoCam1_360".PrevMarchaFoto1 THEN
+	    "DB_Diag_AutoCam1_360".CntMarchaFoto1Fall := "DB_Diag_AutoCam1_360".CntMarchaFoto1Fall + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 33;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".TriggerAckCam1Rise AND NOT "DB_Diag_AutoCam1_360".PrevTriggerAckCam1Rise THEN
+	    "DB_Diag_AutoCam1_360".CntTriggerAckCam1Rise := "DB_Diag_AutoCam1_360".CntTriggerAckCam1Rise + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 34;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".TriggerAckCam1Fall AND NOT "DB_Diag_AutoCam1_360".PrevTriggerAckCam1Fall THEN
+	    "DB_Diag_AutoCam1_360".CntTriggerAckCam1Fall := "DB_Diag_AutoCam1_360".CntTriggerAckCam1Fall + 1;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 35;
+	END_IF;
+	
+	// =========================================================
+	// Flancos prefase Cam2
+	// =========================================================
+	
+	IF "DB_Diag_AutoCam1_360".MarchaFoto2
+	    AND NOT "DB_Diag_AutoCam1_360".PrevMarchaFoto2 THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntMarchaFoto2Rise :=
+	    "DB_Diag_AutoCam1_360".CntMarchaFoto2Rise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".EventSeq :=
+	    "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastEventCode := UINT#301;
+	END_IF;
+	
+	
+	IF "DB_Diag_AutoCam1_360".AckCambioCam2
+	    AND NOT "DB_Diag_AutoCam1_360".PrevAckCambioCam2 THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntAckCambioCam2Rise :=
+	    "DB_Diag_AutoCam1_360".CntAckCambioCam2Rise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".EventSeq :=
+	    "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastEventCode := UINT#302;
+	END_IF;
+	
+	
+	IF "DB_Diag_AutoCam1_360".InspectionCompleteCam2
+	    AND NOT "DB_Diag_AutoCam1_360".PrevInspectionCompleteCam2 THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntInspectionCompleteCam2Rise :=
+	    "DB_Diag_AutoCam1_360".CntInspectionCompleteCam2Rise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".EventSeq :=
+	    "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastEventCode := UINT#303;
+	END_IF;
+	
+	
+	IF NOT "DB_Diag_AutoCam1_360".InspectionCompleteCam2
+	    AND "DB_Diag_AutoCam1_360".PrevInspectionCompleteCam2 THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntInspectionCompleteCam2Fall :=
+	    "DB_Diag_AutoCam1_360".CntInspectionCompleteCam2Fall + 1;
+	    
+	    "DB_Diag_AutoCam1_360".EventSeq :=
+	    "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastEventCode := UINT#304;
+	END_IF;
+	
+	
+	IF "DB_Diag_AutoCam1_360".StartCmdAutoCam1FB
+	    AND NOT "DB_Diag_AutoCam1_360".PrevStartCmdAutoCam1FB THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntStartCmdAutoCam1FBRise :=
+	    "DB_Diag_AutoCam1_360".CntStartCmdAutoCam1FBRise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".EventSeq :=
+	    "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastEventCode := UINT#305;
+	END_IF;
+	
+	
+	// Opcional, si añades CntTriggerCam2Rise/Fall al DB
+	IF "DB_Diag_AutoCam1_360".TriggerCam2Out
+	    AND NOT "DB_Diag_AutoCam1_360".PrevTriggerCam2Out THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntTriggerCam2Rise :=
+	    "DB_Diag_AutoCam1_360".CntTriggerCam2Rise + 1;
+	    
+	    "DB_Diag_AutoCam1_360".EventSeq :=
+	    "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastEventCode := UINT#306;
+	END_IF;
+	
+	
+	IF NOT "DB_Diag_AutoCam1_360".TriggerCam2Out
+	    AND "DB_Diag_AutoCam1_360".PrevTriggerCam2Out THEN
+	    
+	    "DB_Diag_AutoCam1_360".CntTriggerCam2Fall :=
+	    "DB_Diag_AutoCam1_360".CntTriggerCam2Fall + 1;
+	    
+	    "DB_Diag_AutoCam1_360".EventSeq :=
+	    "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    
+	    "DB_Diag_AutoCam1_360".LastEventCode := UINT#307;
+	END_IF;
+	
+	
+	// =========================================================
+	// Cambios de words del Altivar
+	// =========================================================
+	IF "DB_Diag_AutoCam1_360".ControlWord <> "DB_Diag_AutoCam1_360".Prev_ControlWord THEN
+	    "DB_Diag_AutoCam1_360".Cnt_ControlWordChange := "DB_Diag_AutoCam1_360".Cnt_ControlWordChange + 1;
+	    "DB_Diag_AutoCam1_360".LastControlWord := "DB_Diag_AutoCam1_360".ControlWord;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 20;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".SpeedSetpointWord <> "DB_Diag_AutoCam1_360".Prev_SpeedSetpointWord THEN
+	    "DB_Diag_AutoCam1_360".Cnt_SpeedSetpointChange := "DB_Diag_AutoCam1_360".Cnt_SpeedSetpointChange + 1;
+	    "DB_Diag_AutoCam1_360".LastSpeedSetpointWord := "DB_Diag_AutoCam1_360".SpeedSetpointWord;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 21;
+	END_IF;
+	
+	IF "DB_Diag_AutoCam1_360".StatusWord <> "DB_Diag_AutoCam1_360".Prev_StatusWord THEN
+	    "DB_Diag_AutoCam1_360".Cnt_StatusWordChange := "DB_Diag_AutoCam1_360".Cnt_StatusWordChange + 1;
+	    "DB_Diag_AutoCam1_360".LastStatusWord := "DB_Diag_AutoCam1_360".StatusWord;
+	    "DB_Diag_AutoCam1_360".EventSeq := "DB_Diag_AutoCam1_360".EventSeq + 1;
+	    "DB_Diag_AutoCam1_360".LastEventCode := 22;
+	END_IF;
+	
+	// =========================================================
+	// Update prev
+	// =========================================================
+	"DB_Diag_AutoCam1_360".Prev_StartCmd := "DB_Diag_AutoCam1_360".StartCmd;
+	"DB_Diag_AutoCam1_360".Prev_AckCambioCam1 := "DB_Diag_AutoCam1_360".AckCambioCam1;
+	"DB_Diag_AutoCam1_360".Prev_PulseTrigger1 := "DB_Diag_AutoCam1_360".PulseTrigger1;
+	"DB_Diag_AutoCam1_360".Prev_CmdGiro := "DB_Diag_AutoCam1_360".CmdGiro;
+	"DB_Diag_AutoCam1_360".Prev_Marcha := "DB_Diag_AutoCam1_360".Marcha;
+	"DB_Diag_AutoCam1_360".Prev_Error := "DB_Diag_AutoCam1_360".Error;
+	"DB_Diag_AutoCam1_360".Prev_FinishedOK := "DB_Diag_AutoCam1_360".FinishedOK;
+	"DB_Diag_AutoCam1_360".Prev_Step := "DB_Diag_AutoCam1_360".Step;
+	
+	"DB_Diag_AutoCam1_360".Prev_ControlWord := "DB_Diag_AutoCam1_360".ControlWord;
+	"DB_Diag_AutoCam1_360".Prev_SpeedSetpointWord := "DB_Diag_AutoCam1_360".SpeedSetpointWord;
+	"DB_Diag_AutoCam1_360".Prev_StatusWord := "DB_Diag_AutoCam1_360".StatusWord;
+	
+	"DB_Diag_AutoCam1_360".PrevInspectionCompleteCam1 := "DB_Diag_AutoCam1_360".InspectionCompleteCam1;
+	"DB_Diag_AutoCam1_360".PrevMarchaFoto1 := "DB_Diag_AutoCam1_360".MarchaFoto1;
+	"DB_Diag_AutoCam1_360".PrevTriggerAckCam1Rise := "DB_Diag_AutoCam1_360".TriggerAckCam1Rise;
+	"DB_Diag_AutoCam1_360".PrevTriggerAckCam1Fall := "DB_Diag_AutoCam1_360".TriggerAckCam1Fall;
+	
+	"DB_Diag_AutoCam1_360".PrevMarchaFoto2 :=
+	"DB_Diag_AutoCam1_360".MarchaFoto2;
+	
+	"DB_Diag_AutoCam1_360".PrevAckCambioCam2 :=
+	"DB_Diag_AutoCam1_360".AckCambioCam2;
+	
+	"DB_Diag_AutoCam1_360".PrevInspectionCompleteCam2 :=
+	"DB_Diag_AutoCam1_360".InspectionCompleteCam2;
+	
+	"DB_Diag_AutoCam1_360".PrevStartCmdAutoCam1FB :=
+	"DB_Diag_AutoCam1_360".StartCmdAutoCam1FB;
+	
+	"DB_Diag_AutoCam1_360".PrevTriggerCam2Out :=
+	"DB_Diag_AutoCam1_360".TriggerCam2Out;
+	
+	
+END_FUNCTION
+

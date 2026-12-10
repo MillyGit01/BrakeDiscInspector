@@ -1,0 +1,45 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Types.PlcStruct ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="None">
+    <Member Name="Standard digital output mask" Datatype="USInt" />
+    <Member Name="Configurable digital output mask" Datatype="USInt" />
+    <Member Name="Standard digital outputs" Datatype="USInt" />
+    <Member Name="Configurable digital outputs" Datatype="USInt" />
+    <Member Name="AOM: Analog output mask" Datatype="USInt" />
+    <Member Name="AOT: Analog output types" Datatype="USInt" />
+    <Member Name="TDOM: Tool digital output mask" Datatype="USInt" />
+    <Member Name="TDO: Tool digital output" Datatype="USInt" />
+    <Member Name="Standard analog output" Datatype="Array[0..1] of Real" />
+  </Section>
+</Sections></Interface>
+      <Name>UR__O2T_IOs</Name>
+      <Namespace />
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Types.PlcStruct>
+</Document>

@@ -1,0 +1,126 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Blocks.GlobalDB ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Static">
+    <Member Name="ESTADO PLC" Datatype="Bool" />
+    <Member Name="ALARMA" Datatype="Bool" />
+    <Member Name="Girando" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="PinzaAbierta" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="PinzaCerrada" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="RESET" Datatype="Bool" />
+    <Member Name="ABORTAR" Datatype="Bool" />
+    <Member Name="Captura1" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="TriggerAck_Cam1_obsolete" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="InspectionComplete_Cam1" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="Ok_cam1" Datatype="Bool" />
+    <Member Name="NOk_cam1" Datatype="Bool" />
+    <Member Name="TriggerAck_Cam1" Datatype="Bool" />
+    <Member Name="MANAUTO" Datatype="Bool" />
+    <Member Name="RESERVA5" Datatype="Bool" />
+    <Member Name="RESERVA6" Datatype="Bool" />
+    <Member Name="InspectionComplete_Cam2" Datatype="Bool" />
+    <Member Name="ESTACION 2 ALARMA" Datatype="Bool" />
+    <Member Name="ESTACION 2 INICIAR MEDIDA" Datatype="Bool" />
+    <Member Name="ESTACION 2 CAMARA EN POSICION" Datatype="Bool" />
+    <Member Name="TriggerAck_Cam2" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESET" Datatype="Bool" />
+    <Member Name="ESTACION 2 ABORTAR" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESET CONTADOR" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESET INICIO APP" Datatype="Bool" />
+    <Member Name="ESTACION 2 POSICIONES GUARDADAS" Datatype="Bool" />
+    <Member Name="ESTACION 2 REPETIDO" Datatype="Bool" />
+    <Member Name="ESTACION 2 PATRON" Datatype="Bool" />
+    <Member Name="ESTACION 2 DATOS GUARDADOS" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESERVA4" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESERVA5" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESERVA6" Datatype="Bool" />
+    <Member Name="PosPinza" Datatype="UDInt">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="Velocidad" Datatype="UInt">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="POS OBJETIVO X" Datatype="Real" />
+    <Member Name="POS OBJETIVO Y" Datatype="Real" />
+    <Member Name="POS OBJETIVO Z" Datatype="Real" />
+    <Member Name="ESTACION 2 ID" Datatype="UDInt" />
+    <Member Name="ESTACION 2 RECETA" Datatype="UInt" />
+    <Member Name="ESTACION 2 POS OBJETIVO X" Datatype="Real" />
+    <Member Name="ESTACION 2 POS OBJETIVO Y" Datatype="Real" />
+    <Member Name="ESTACION 2 POS OBJETIVO Z" Datatype="Real" />
+    <Member Name="POS ENVIADA X" Datatype="Real" />
+    <Member Name="POS ENVIADA Y" Datatype="Real" />
+    <Member Name="POS ENVIADA Z" Datatype="Real" />
+    <Member Name="RESERVA8" Datatype="UInt" />
+    <Member Name="RESERVA9" Datatype="UInt" />
+    <Member Name="ESTACION 2 POS ENVIADA X" Datatype="Real" />
+    <Member Name="ESTACION 2 POS ENVIADA Y" Datatype="Real" />
+    <Member Name="ESTACION 2 POS ENVIADA Z" Datatype="Real" />
+    <Member Name="ESTACION 2 RESERVA8" Datatype="UInt" />
+    <Member Name="ESTACION 2 RESERVA9" Datatype="UInt" />
+    <Member Name="Est1TiempoInpos" Datatype="Time" />
+    <Member Name="Est2TiempoInpos" Datatype="Time" />
+  </Section>
+</Sections></Interface>
+      <MemoryLayout>Standard</MemoryLayout>
+      <Name>PLC_PC</Name>
+      <Namespace />
+      <Number>151</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Blocks.GlobalDB>
+</Document>

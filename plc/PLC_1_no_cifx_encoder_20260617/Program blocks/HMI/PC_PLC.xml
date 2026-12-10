@@ -1,0 +1,126 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Blocks.GlobalDB ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Static">
+    <Member Name="ESTADO APP" Datatype="Bool" />
+    <Member Name="ALARMA" Datatype="Bool" />
+    <Member Name="ESTADO" Datatype="Bool" />
+    <Member Name="AbrirPinza" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="CerrarPinza" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="NUEVA POSICION" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="RESET" Datatype="Bool" />
+    <Member Name="ABORTAR" Datatype="Bool" />
+    <Member Name="Trigger1" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="Trigger2" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="Trigger3" Datatype="Bool">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="GIRO" Datatype="Bool" />
+    <Member Name="RESERVA1" Datatype="Bool" />
+    <Member Name="RESERVA2" Datatype="Bool" />
+    <Member Name="RESERVA3" Datatype="Bool" />
+    <Member Name="RESERVA4" Datatype="Bool" />
+    <Member Name="Trigger2-1" Datatype="Bool" />
+    <Member Name="Disable_Cam2" Datatype="Bool" />
+    <Member Name="Reset_Cam2" Datatype="Bool" />
+    <Member Name="ESTACION 2 MIDIENDO" Datatype="Bool" />
+    <Member Name="ESTACION 2 FINALIZADO" Datatype="Bool" />
+    <Member Name="ESTACION 2 NUEVA POSICION" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESET" Datatype="Bool" />
+    <Member Name="ESTACION 2 ABORTAR" Datatype="Bool" />
+    <Member Name="ESTACION 2 CALCULADO" Datatype="Bool" />
+    <Member Name="ESTACION 2 APP INICIO" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESET CONTADOR" Datatype="Bool" />
+    <Member Name="ESTACION 2 GIRO" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESERVA1" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESERVA2" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESERVA3" Datatype="Bool" />
+    <Member Name="ESTACION 2 RESERVA4" Datatype="Bool" />
+    <Member Name="GiroPinza" Datatype="UDInt">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="Velocidad" Datatype="Byte">
+      <Comment>
+        <MultiLanguageText Lang="es-ES">X</MultiLanguageText>
+      </Comment>
+    </Member>
+    <Member Name="ERROR" Datatype="Byte" />
+    <Member Name="POSICION X" Datatype="Real" />
+    <Member Name="POSICION Y" Datatype="Real" />
+    <Member Name="POSICION Z" Datatype="Real" />
+    <Member Name="VELOCIDAD GIRO" Datatype="UInt" />
+    <Member Name="RESERVA6" Datatype="UInt" />
+    <Member Name="RESERVA7" Datatype="UInt" />
+    <Member Name="RESERVA8" Datatype="UInt" />
+    <Member Name="RESERVA9" Datatype="UInt" />
+    <Member Name="ESTACION 2 ID CALCULADO" Datatype="UDInt" />
+    <Member Name="ESTACION 2 RESULTADO" Datatype="Byte" />
+    <Member Name="ESTACION 2 ERROR" Datatype="Byte" />
+    <Member Name="ESTACION 2 POSICION X" Datatype="Real" />
+    <Member Name="ESTACION 2 POSICION Y" Datatype="Real" />
+    <Member Name="ESTACION 2 POSICION Z" Datatype="Real" />
+    <Member Name="ESTACION 2 VELOCIDAD GIRO" Datatype="UInt" />
+    <Member Name="ESTACION 2 RESERVA6" Datatype="UInt" />
+    <Member Name="ESTACION 2 RESERVA7" Datatype="UInt" />
+    <Member Name="ESTACION 2 RESERVA8" Datatype="UInt" />
+    <Member Name="ESTACION 2 RESERVA9" Datatype="UInt" />
+  </Section>
+</Sections></Interface>
+      <MemoryLayout>Standard</MemoryLayout>
+      <Name>PC_PLC</Name>
+      <Namespace />
+      <Number>150</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Blocks.GlobalDB>
+</Document>

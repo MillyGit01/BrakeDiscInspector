@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -33,7 +34,10 @@ namespace BrakeDiscInspector_GUI_ROI
                     cameraSettings.Provider,
                     cameraSettings.Source,
                     cameraSettings.OutputDirectory,
-                    cameraSettings.TimeoutMs);
+                    cameraSettings.TimeoutMs,
+                    cameraSettings.Alias,
+                    cameraSettings.SerialNumber,
+                    index: 1);
 
                 _commsVm = new CommsViewModel(
                     config,
@@ -46,9 +50,15 @@ namespace BrakeDiscInspector_GUI_ROI
                     plcSettings.PollIntervalMs,
                     _appConfig.Comms?.RequirePartPresent ?? true,
                     _appConfig.Comms?.AutoConnectOnStartup ?? false,
-                    _appConfig.Comms?.AutoRunInspectionOnTrigger ?? false);
+                    _appConfig.Comms?.AutoRunInspectionOnTrigger ?? false,
+                    _appConfig.Comms?.IgnoreInspectionResult ?? false,
+                    _appConfig.Comms?.SaveCyclePhotos ?? false);
 
+                _commsVm.ActiveRecipeRequested += CommsVmOnActiveRecipeRequested;
                 CommsRoot.DataContext = _commsVm;
+                CommsPanel.DataContext = _commsVm;
+                Util.GuiLog.Info($"[comms] DataContext assigned inputs={_commsVm.Inputs.Count} outputs={_commsVm.Outputs.Count} plc_mode={_commsVm.PlcMode} plc_ip={_commsVm.PlcIpAddress} camera_provider={_commsVm.CameraProvider}");
+                SyncCommsWithCurrentLayout();
 
                 if (_appConfig.Comms?.AutoConnectOnStartup == true)
                 {
@@ -62,6 +72,99 @@ namespace BrakeDiscInspector_GUI_ROI
             }
         }
 
+        private void CommsRoot_Loaded(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var vm = CommsRoot?.DataContext as CommsViewModel;
+                Util.GuiLog.Info(
+                    $"[comms-ui] loaded root_width={CommsRoot?.ActualWidth:0.0} panel_width={CommsPanel?.ActualWidth:0.0} " +
+                    $"root_dc={(CommsRoot?.DataContext?.GetType().Name ?? "<null>")} panel_dc={(CommsPanel?.DataContext?.GetType().Name ?? "<null>")} " +
+                    $"inputs={vm?.Inputs.Count.ToString() ?? "<null>"} outputs={vm?.Outputs.Count.ToString() ?? "<null>"}");
+            }
+            catch (Exception ex)
+            {
+                Util.GuiLog.Error("[comms-ui] loaded diagnostics failed", ex);
+            }
+        }
+
+        private void OpenPlcSetupButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenCommsSetupWindow(CommsSetupSection.Plc);
+        }
+
+        private void OpenCameraSetupButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenCommsSetupWindow(CommsSetupSection.Camera);
+        }
+
+        private void OpenCycleSetupButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenCommsSetupWindow(CommsSetupSection.Cycle);
+        }
+
+        private void OpenCommsSetupWindow(CommsSetupSection section)
+        {
+            if (_commsVm == null)
+            {
+                Snack("Comms are not initialized");
+                return;
+            }
+
+            try
+            {
+                var window = new CommsSetupWindow(_commsVm, section)
+                {
+                    Owner = this
+                };
+                window.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                Util.GuiLog.Error($"[comms-ui] Failed to open {section} setup", ex);
+                Snack($"Comms setup failed: {ex.Message}");
+            }
+        }
+
+        private void CommsVmOnActiveRecipeRequested(object? sender, int recipeNumber)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.Invoke(() => CommsVmOnActiveRecipeRequested(sender, recipeNumber));
+                return;
+            }
+
+            try
+            {
+                var current = _layout?.RecipeNumber ?? 0;
+                if (current == recipeNumber && _workflowViewModel?.HasLoadedLayout == true)
+                {
+                    return;
+                }
+
+                var profile = LayoutProfiles?.Profiles?
+                    .Where(p => p != null && !p.IsLastLayout && !string.IsNullOrWhiteSpace(p.FilePath))
+                    .FirstOrDefault(p => TryReadRecipeNumber(p.FilePath, out var number) && number == recipeNumber);
+
+                if (profile == null)
+                {
+                    Util.GuiLog.Warn($"[plc] Active recipe {recipeNumber} requested, but no matching layout was found.");
+                    Snack($"PLC selected layout {recipeNumber}, but it is not available");
+                    return;
+                }
+
+                using var layoutIo = ViewModel?.BeginLayoutIo($"plc-layout:{recipeNumber}");
+                var loaded = MasterLayoutManager.LoadFromFile(profile.FilePath);
+                ApplyLayout(loaded ?? new MasterLayout(), $"plc-layout:{recipeNumber}", profile.FilePath);
+                Snack($"PLC selected layout {recipeNumber}");
+            }
+            catch (Exception ex)
+            {
+                Util.GuiLog.Error($"[plc] Failed to load active recipe {recipeNumber}", ex);
+                Snack($"PLC layout load failed: {ex.Message}");
+            }
+        }
+
         private Task SaveCommsSettingsAsync(CommsSettingsSnapshot settings, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -72,6 +175,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
             comms.AutoConnectOnStartup = settings.AutoConnectOnStartup;
             comms.AutoRunInspectionOnTrigger = settings.AutoRunInspection;
+            comms.IgnoreInspectionResult = settings.IgnoreInspectionResult;
+            comms.SaveCyclePhotos = settings.SaveCyclePhotos;
             comms.RequirePartPresent = settings.RequirePartPresent;
 
             plc.Mode = settings.PlcMode;
@@ -86,8 +191,19 @@ namespace BrakeDiscInspector_GUI_ROI
             camera.Provider = settings.CameraProvider;
             camera.Source = settings.CameraSource;
             camera.OutputDirectory = settings.CameraOutputDirectory;
+            camera.Alias = settings.CameraAlias;
+            camera.SerialNumber = settings.CameraSerialNumber;
 
             AppConfigLoader.SaveUserConfig(_appConfig);
+            if (Dispatcher.CheckAccess())
+            {
+                TryPersistLayout();
+            }
+            else
+            {
+                Dispatcher.Invoke(TryPersistLayout);
+            }
+
             return Task.CompletedTask;
         }
 
@@ -109,9 +225,22 @@ namespace BrakeDiscInspector_GUI_ROI
             await Dispatcher.InvokeAsync(() => LoadImage(imagePath, runAutoAnalyze: false));
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
 
-            if (HasAllMastersAndInspectionsDefined())
+            if (!HasAllMastersAndInspectionsDefined())
             {
-                await AnalyzeMastersAsync(showFailureDialog: false).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    UpdateGlobalBadge(DiskStatusBadgeState.Error);
+                    Snack("Master ROIs not ready. Inspection skipped.");
+                });
+                Util.GuiLog.Warn("[comms] inspection aborted: master/inspection ROIs are not ready; keeping ERR state.");
+                return null;
+            }
+
+            var mastersOk = await AnalyzeMastersAsync(showFailureDialog: false).ConfigureAwait(false);
+            if (!mastersOk)
+            {
+                Util.GuiLog.Warn("[comms] inspection aborted: master detection failed; keeping ERR state.");
+                return null;
             }
 
             var vm = ViewModel;

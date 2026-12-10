@@ -1,0 +1,3 @@
+write_output_integer_register(0, read_input_integer_register(0))
+write_output_boolean_register(6, False)
+write_output_boolean_register(0, True)

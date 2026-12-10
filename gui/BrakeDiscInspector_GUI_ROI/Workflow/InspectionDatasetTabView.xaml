@@ -74,6 +74,15 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
                 <ui:Button Padding="12,4"
                            Margin="0,0,8,0"
+                           Command="{Binding DataContext.ImportRoiFromDatasetCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}"
+                           CommandParameter="{Binding}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.ArrowDownload24}" Margin="0,0,8,0"/>
+                        <TextBlock Text="Import ROI from Dataset" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </ui:Button>
+                <ui:Button Padding="12,4"
+                           Margin="0,0,8,0"
                           Command="{Binding DataContext.BrowseDatasetCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.FolderOpen24}" Margin="0,0,8,0"/>
@@ -165,7 +174,10 @@
             <TextBlock Text="Score:"/>
             <TextBlock Text="{Binding LastScore, StringFormat={}{0:0.000}}" Margin="4,0,12,0"/>
             <TextBlock Text="Threshold:"/>
-            <TextBlock Text="{Binding CalibratedThreshold, StringFormat={}{0:0.000}}" Margin="4,0,12,0"/>
+            <TextBlock Text="{Binding EffectiveThresholdText}" Margin="4,0,4,0"/>
+            <TextBlock Text="{Binding EffectiveThresholdSourceText}"
+                       Foreground="{DynamicResource UI.Brush.ForegroundMuted}"
+                       Margin="0,0,12,0"/>
             <TextBlock Text="Result:"/>
             <TextBlock Margin="4,0,0,0">
                 <TextBlock.Style>
@@ -173,7 +185,7 @@
                         <Setter Property="FontSize" Value="16"/>
                         <Setter Property="FontWeight" Value="SemiBold"/>
                         <Setter Property="Text" Value="—"/>
-                        <Setter Property="Foreground" Value="Gray"/>
+                        <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ForegroundMuted}"/>
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding LastResultOk}" Value="True">
                                 <Setter Property="Text" Value="OK"/>

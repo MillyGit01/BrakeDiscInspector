@@ -15,7 +15,8 @@ namespace BrakeDiscInspector_GUI_ROI.Services
         private const string AppBackgroundBrushKey = "BrushAppBackground";
         private const string AccentBrushKey = "UI.Brush.Accent";
         private const string AccentColorKey = "UI.Color.Accent";
-        private const string DefaultAccentColor = "#FF39FF14";
+        private const string DefaultLightAccentColor = "#FF0F6CBD";
+        private const string DefaultDarkAccentColor = "#FF479EF5";
 
         private static readonly string[] FontFamilyKeys =
         {
@@ -31,7 +32,8 @@ namespace BrakeDiscInspector_GUI_ROI.Services
             "UI.FontSize.ControlLabel",
             "UI.FontSize.ControlText",
             "UI.FontSize.ButtonText",
-            "UI.FontSize.CheckBox"
+            "UI.FontSize.CheckBox",
+            "UI.FontSize.DiskStatusDetails"
         };
 
         private static readonly string[] BrushKeys =
@@ -48,30 +50,50 @@ namespace BrakeDiscInspector_GUI_ROI.Services
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 [AppBackgroundBrushKey] = "#FFF3F3F3",
-                ["UI.Brush.Foreground"] = "#FF111827",
+                ["UI.Brush.Foreground"] = "#FF1A1A1A",
+                ["UI.Brush.ForegroundMuted"] = "#FF5E5E5E",
                 ["UI.Brush.Surface"] = "#FFFFFFFF",
-                ["UI.Brush.ControlBackground"] = "#FFFFFFFF",
-                ["UI.Brush.ControlBackgroundHover"] = "#FFF3F4F6",
-                ["UI.Brush.ControlBorder"] = "#FFB8C0CC",
-                ["UI.Brush.ButtonForeground"] = "#FF111827",
-                ["UI.Brush.ButtonBackground"] = "#FFE5E5E5",
-                ["UI.Brush.ButtonBackgroundHover"] = "#FFD5D5D5",
-                ["UI.Brush.GroupHeaderForeground"] = "#FF111827"
+                ["UI.Brush.SurfaceElevated"] = "#FFFFFFFF",
+                ["UI.Brush.TopBarBackground"] = "#FFF3F3F3",
+                ["UI.Brush.NavBackground"] = "#FFF3F3F3",
+                ["UI.Brush.NavSelectedBackground"] = "#FFEAEAEA",
+                ["UI.Brush.ControlBackground"] = "#FFF7F8FA",
+                ["UI.Brush.ControlBackgroundHover"] = "#FFF6F6F6",
+                ["UI.Brush.ControlBorder"] = "#FFE5E5E5",
+                ["UI.Brush.ButtonForeground"] = "#FF1A1A1A",
+                ["UI.Brush.ButtonBackground"] = "#FFFBFBFB",
+                ["UI.Brush.ButtonBackgroundHover"] = "#FFF6F6F6",
+                ["UI.Brush.GroupHeaderForeground"] = "#FF1A1A1A",
+                ["UI.Brush.FocusRing"] = "#FF0F6CBD",
+                ["UI.Brush.StatusOk"] = "#FF107C41",
+                ["UI.Brush.StatusWarning"] = "#FFF59E0B",
+                ["UI.Brush.StatusError"] = "#FFD13438",
+                ["UI.Brush.StatusSimulated"] = "#FFF97316"
             };
 
         private static readonly IReadOnlyDictionary<string, string> DarkThemeBrushes =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                [AppBackgroundBrushKey] = "#FF1E1F22",
-                ["UI.Brush.Foreground"] = "#FFF4F4F5",
-                ["UI.Brush.Surface"] = "#FF25272C",
-                ["UI.Brush.ControlBackground"] = "#FF2B2D31",
-                ["UI.Brush.ControlBackgroundHover"] = "#FF383B42",
-                ["UI.Brush.ControlBorder"] = "#FF545861",
-                ["UI.Brush.ButtonForeground"] = "#FFF4F4F5",
-                ["UI.Brush.ButtonBackground"] = "#FF2B2D31",
-                ["UI.Brush.ButtonBackgroundHover"] = "#FF383B42",
-                ["UI.Brush.GroupHeaderForeground"] = "#FFF4F4F5"
+                [AppBackgroundBrushKey] = "#FF1A2030",
+                ["UI.Brush.Foreground"] = "#FFFFFFFF",
+                ["UI.Brush.ForegroundMuted"] = "#FFCFCFCF",
+                ["UI.Brush.Surface"] = "#FF1F273A",
+                ["UI.Brush.SurfaceElevated"] = "#FF222B40",
+                ["UI.Brush.TopBarBackground"] = "#FF1A2030",
+                ["UI.Brush.NavBackground"] = "#FF1A2030",
+                ["UI.Brush.NavSelectedBackground"] = "#FF232B3F",
+                ["UI.Brush.ControlBackground"] = "#FF20283A",
+                ["UI.Brush.ControlBackgroundHover"] = "#FF283249",
+                ["UI.Brush.ControlBorder"] = "#FF35415B",
+                ["UI.Brush.ButtonForeground"] = "#FFFFFFFF",
+                ["UI.Brush.ButtonBackground"] = "#FF20283A",
+                ["UI.Brush.ButtonBackgroundHover"] = "#FF283249",
+                ["UI.Brush.GroupHeaderForeground"] = "#FFFFFFFF",
+                ["UI.Brush.FocusRing"] = "#FF479EF5",
+                ["UI.Brush.StatusOk"] = "#FF22C55E",
+                ["UI.Brush.StatusWarning"] = "#FFFBBF24",
+                ["UI.Brush.StatusError"] = "#FFEF4444",
+                ["UI.Brush.StatusSimulated"] = "#FFFB923C"
             };
 
         // Stored at %LOCALAPPDATA%\BrakeDiscInspector\gui_setup.json for easy diagnostics.
@@ -294,7 +316,11 @@ namespace BrakeDiscInspector_GUI_ROI.Services
                 }
             }
 
-            if (TryParseColor(DefaultAccentColor, out var accentColor))
+            var accentHex = themeName.Equals("Dark", StringComparison.OrdinalIgnoreCase)
+                ? DefaultDarkAccentColor
+                : DefaultLightAccentColor;
+
+            if (TryParseColor(accentHex, out var accentColor))
             {
                 SetAccentResources(accentColor, window);
                 updatedKeys.Add(AccentColorKey);

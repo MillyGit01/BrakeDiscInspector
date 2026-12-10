@@ -12,6 +12,40 @@
              d:DesignWidth="480">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <Style x:Key="RegionListViewItemStyle"
+               TargetType="{x:Type ListViewItem}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="MinHeight" Value="22"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ListViewItem}">
+                        <Border x:Name="RowRoot"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
+                                BorderThickness="0,0,0,1"
+                                SnapsToDevicePixels="True">
+                            <GridViewRowPresenter Content="{TemplateBinding Content}"
+                                                  Columns="{Binding View.Columns, RelativeSource={RelativeSource AncestorType={x:Type ListView}}}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowRoot" Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="RowRoot" Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="10" Orientation="Vertical">
@@ -44,13 +78,16 @@
                             <TextBlock Text="Score:"/>
                             <TextBlock Text="{Binding SelectedInspectionRoi.LastScore, StringFormat={}{0:0.000}}" Margin="4,0,12,0"/>
                             <TextBlock Text="Threshold:"/>
-                            <TextBlock Text="{Binding SelectedInspectionRoi.CalibratedThreshold, StringFormat={}{0:0.000}}" Margin="4,0,12,0"/>
+                            <TextBlock Text="{Binding SelectedInspectionRoi.EffectiveThresholdText}" Margin="4,0,4,0"/>
+                            <TextBlock Text="{Binding SelectedInspectionRoi.EffectiveThresholdSourceText}"
+                                       Foreground="{DynamicResource UI.Brush.ForegroundMuted}"
+                                       Margin="0,0,12,0"/>
                             <TextBlock Text="Result:"/>
                             <TextBlock Margin="4,0,0,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Text" Value="—"/>
-                                        <Setter Property="Foreground" Value="Gray"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ForegroundMuted}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding SelectedInspectionRoi.LastResultOk}" Value="True">
                                                 <Setter Property="Text" Value="OK"/>
@@ -88,11 +125,59 @@
                                 Value="{Binding HeatmapOpacity, Mode=TwoWay}"/>
                         <TextBlock Text="{Binding HeatmapOpacity, StringFormat={}{0:F2}}" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Local threshold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <Slider Minimum="0" Maximum="5" Width="200" Margin="0,0,8,0"
-                                Value="{Binding LocalThreshold, Mode=TwoWay}"/>
-                        <TextBox Width="80" Text="{Binding LocalThreshold, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:F3}}"/>
+                    <StackPanel>
+                        <TextBlock Text="Thresholds"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,0,6"/>
+                        <ItemsControl ItemsSource="{Binding InspectionRois}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="2"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource UI.Brush.ControlBackground}"
+                                            BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="7,4"
+                                            Margin="0,0,6,6">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding DisplayName}"
+                                                           VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding EffectiveThresholdSourceText}"
+                                                           FontSize="10"
+                                                           Foreground="{DynamicResource UI.Brush.ForegroundMuted}"/>
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="1"
+                                                      Content="GUI"
+                                                      IsChecked="{Binding UseThresholdOverride, Mode=TwoWay}"
+                                                      Margin="8,0,6,0"
+                                                      VerticalAlignment="Center"/>
+                                            <TextBox Grid.Column="2"
+                                                     Width="58"
+                                                     Text="{Binding ThresholdDefault, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.000}}"
+                                                     IsEnabled="{Binding UseThresholdOverride}"
+                                                     VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding EffectiveThresholdText}"
+                                                       MinWidth="42"
+                                                       Margin="8,0,0,0"
+                                                       TextAlignment="Right"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </StackPanel>
             </GroupBox>
@@ -108,15 +193,17 @@
             </WrapPanel>
 
             <GroupBox Header="Regions">
-                <ListView ItemsSource="{Binding Regions}" Height="160">
+                <ListView ItemsSource="{Binding Regions}"
+                          Height="160"
+                          ItemContainerStyle="{StaticResource RegionListViewItemStyle}">
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Header="x" DisplayMemberBinding="{Binding x, StringFormat={}{0:F1}}" Width="60"/>
-                            <GridViewColumn Header="y" DisplayMemberBinding="{Binding y, StringFormat={}{0:F1}}" Width="60"/>
-                            <GridViewColumn Header="w" DisplayMemberBinding="{Binding w, StringFormat={}{0:F1}}" Width="60"/>
-                            <GridViewColumn Header="h" DisplayMemberBinding="{Binding h, StringFormat={}{0:F1}}" Width="60"/>
-                            <GridViewColumn Header="area px" DisplayMemberBinding="{Binding area_px, StringFormat={}{0:F1}}" Width="80"/>
-                            <GridViewColumn Header="area mm²" DisplayMemberBinding="{Binding area_mm2, StringFormat={}{0:F2}}" Width="100"/>
+                            <GridViewColumn Header="x" DisplayMemberBinding="{Binding x, StringFormat={}{0:F1}}" Width="48"/>
+                            <GridViewColumn Header="y" DisplayMemberBinding="{Binding y, StringFormat={}{0:F1}}" Width="48"/>
+                            <GridViewColumn Header="w" DisplayMemberBinding="{Binding w, StringFormat={}{0:F1}}" Width="48"/>
+                            <GridViewColumn Header="h" DisplayMemberBinding="{Binding h, StringFormat={}{0:F1}}" Width="48"/>
+                            <GridViewColumn Header="area px" DisplayMemberBinding="{Binding area_px, StringFormat={}{0:F1}}" Width="68"/>
+                            <GridViewColumn Header="area mm2" DisplayMemberBinding="{Binding area_mm2, StringFormat={}{0:F2}}" Width="78"/>
                         </GridView>
                     </ListView.View>
                 </ListView>

@@ -1,0 +1,74 @@
+Variable;Type;Access;Initial test value;Comment
+"DB_Diag_AutoCam1_360".ManualTestEnable;Bool;RW;FALSE;Enable the diagnostic hook that writes the manual rotate command into PC_PLC.
+"DB_Diag_AutoCam1_360".ManualTestRun;Bool;RW;FALSE;Manual run request. TRUE rotates, FALSE stops.
+"DB_Diag_AutoCam1_360".ManualTestSpeedByte;Byte;RW;100;Speed byte copied to PC_PLC.Velocidad. Use 100 decimal / 16#64 for the first test.
+"DB_Diag_AutoCam1_360".ManualTestDefaultSpeed;UInt;RW;100;Fallback speed copied to DB_Movimiento_Giro.Velocidad_Manual_Default.
+"DB_Diag_AutoCam1_360".ManualTestAngleDeg;UDInt;RW;90;Angle command copied to PC_PLC.GiroPinza.
+"DB_Diag_AutoCam1_360".ManualTestForceSinEncoder;Bool;RW;TRUE;Force timed mode while diagnosing rotation. This avoids stopping because of encoder thresholds.
+"DB_Diag_AutoCam1_360".ManualTestResetFaults;Bool;RW;FALSE;Pulse TRUE briefly to request drive fault reset through DB_Movimiento_Giro.Reset_Fallos.
+"DB_Diag_AutoCam1_360".ManualTestApplied;Bool;RO;;TRUE when the diagnostic hook is active.
+"DB_Diag_AutoCam1_360".ManualTestDiagCode;UInt;RO;;0 inactive, 100 applied, 101 run rising edge, 102 run falling edge.
+"DB_Diag_AutoCam1_360".ManualTestApplyCounter;UDInt;RO;;Should increment while ManualTestEnable is TRUE.
+"DB_Diag_AutoCam1_360".ManualTestRunRiseCounter;UDInt;RO;;Increments when ManualTestRun changes FALSE to TRUE.
+"DB_Diag_AutoCam1_360".ManualTestRunFallCounter;UDInt;RO;;Increments when ManualTestRun changes TRUE to FALSE.
+"DB_Diag_AutoCam1_360".ManualTestEffectiveRun;Bool;RO;;Should follow PC_PLC.GIRO after one PLC scan.
+"DB_Diag_AutoCam1_360".ManualTestEffectiveSpeedByte;Byte;RO;;Should follow PC_PLC.Velocidad.
+"DB_Diag_AutoCam1_360".ManualTestEffectiveDefaultSpeed;UInt;RO;;Should match DB_Movimiento_Giro.Velocidad_Manual_Default.
+"DB_Diag_AutoCam1_360".ManualTestEffectiveAngleDeg;UDInt;RO;;Should follow PC_PLC.GiroPinza.
+"DB_Diag_AutoCam1_360".ManualTestLastControlWord;Int;RO;;Snapshot of Control_Word.
+"DB_Diag_AutoCam1_360".ManualTestLastSpeedSetpoint;Int;RO;;Snapshot of Speed_Setpoint.
+"DB_Diag_AutoCam1_360".ManualTestLastStatusWord;Int;RO;;Snapshot of Status_Word.
+"DB_Diag_AutoCam1_360".ManualTestLastActualSpeed;Int;RO;;Snapshot of Actual_Speed.
+"DB_Diag_AutoCam1_360".ManualTestLastMarcha;Bool;RO;;Snapshot of DB_Movimiento_Giro.Marcha.
+"DB_Diag_AutoCam1_360".ManualTestLastVelocidadConsigna;UInt;RO;;Snapshot of DB_Movimiento_Giro.Velocidad_Consigna.
+"DB_Diag_AutoCam1_360".ManualTestLastErrorVariador;Bool;RO;;Snapshot of DB_Alarmas.Error_Variador.
+"DB_Diag_AutoCam1_360".ManualTestLastWarningVariador;Bool;RO;;Snapshot of DB_Alarmas.Warning_Variador.
+"PC_PLC".GIRO;Bool;RO;;Command consumed by 01_Movimiento_Giro.
+"PC_PLC".Velocidad;Byte;RO;;Speed byte consumed by 01_Movimiento_Giro.
+"PC_PLC".GiroPinza;UDInt;RO;;Angle command consumed by 01_Movimiento_Giro.
+"DB_Movimiento_Giro".SinEncoder;Bool;RW;TRUE;Timed mode selector. Diagnostic hook can force this TRUE.
+"DB_Movimiento_Giro".Marcha;Bool;RO;;TRUE when movement logic has started.
+"DB_Movimiento_Giro".Velocidad_Pantalla;UInt;RO;;Selected/manual speed before final setpoint.
+"DB_Movimiento_Giro".Velocidad_Consigna;UInt;RO;;Final speed setpoint before Altivar output.
+"DB_Movimiento_Giro".Velocidad_Manual_Default;UInt;RW;100;Fallback speed when PC_PLC.Velocidad is 0.
+"DB_Movimiento_Giro".Angulo_Objetivo;UDInt;RO;;Current target angle/time command.
+"DB_Movimiento_Giro".Posición_Actual;Real;RO;;Position in degrees computed from Encoder and PulsosPorVuelta.
+"DB_Movimiento_Giro".PulsosPorVuelta;Real;RW;2048.0;Encoder scale for the SICK DBS60E 2048 ppr encoder.
+"DB_Movimiento_Giro".Reset_Encoder;Bool;RW;FALSE;Pulse TRUE briefly to reset HSC count.
+"reset";Bool;RW;FALSE;Global reset source used by 01_Movimiento_Giro to create a one-scan Reset_Encoder pulse.
+"DB_Movimiento_Giro".Reset_Fallos;Bool;RW;FALSE;Fault reset request used by movement logic.
+"Encoder";DInt;RO;;Raw HSC value mapped at %ID1000.
+%ID1000;DWord/DInt raw;RO;;Raw HSC double word. Set display to DEC or Hex. If this changes while Encoder stays 0.0, the Encoder tag type is wrong.
+%IW1000;Word raw;RO;;High word/first word of the HSC mapped value.
+%IW1002;Word raw;RO;;Low word/second word of the HSC mapped value.
+%IB1000;Byte raw;RO;;Raw HSC byte 0.
+%IB1001;Byte raw;RO;;Raw HSC byte 1.
+%IB1002;Byte raw;RO;;Raw HSC byte 2.
+%IB1003;Byte raw;RO;;Raw HSC byte 3.
+%IB4;Byte raw;RO;;Raw input byte for the SB 1221 4x5V DI module if its start address is 4.
+%I4.0;Bool raw;RO;;Raw fast input bit, likely encoder channel A if wired to the first SB input.
+%I4.1;Bool raw;RO;;Raw fast input bit, likely encoder channel B if wired to the second SB input.
+%I4.2;Bool raw;RO;;Raw fast input bit, optional Z/index or spare.
+%I4.3;Bool raw;RO;;Raw fast input bit, spare/diagnostic.
+"Encder".BUSY;Bool;RO;;CTRL_HSC busy output.
+"Encder".STATUS;Word;RO;;CTRL_HSC status word. 0 usually means no active error.
+"Control_Word";Int;RO;;Altivar control output word at %QW108.
+"Speed_Setpoint";Int;RO;;Altivar speed output word at %QW110.
+"Status_Word";Int;RO;;Altivar status input word at %IW580.
+"Actual_Speed";Int;RO;;Altivar actual speed input word at %IW582.
+"DB_Alarmas".Error_Variador;Bool;RO;;Drive error flag.
+"DB_Alarmas".Warning_Variador;Bool;RO;;Drive warning flag.
+"DB_Diag_AutoCam1_360".PcGiroCommand;Bool;RO;;Diagnostic mirror of PC_PLC.GIRO.
+"DB_Diag_AutoCam1_360".RotateNoSpeed;Bool;RO;;TRUE when rotate command is present but speed remains zero.
+"DB_Diag_AutoCam1_360".ManualSpeedFallbackActive;Bool;RO;;TRUE when fallback speed is used.
+"DB_Diag_AutoCam1_360".CntPcGiroRise;UDInt;RO;;Counts PC_PLC.GIRO rising edges.
+"DB_Diag_AutoCam1_360".CntPcGiroFall;UDInt;RO;;Counts PC_PLC.GIRO falling edges.
+"DB_Diag_AutoCam1_360".Cnt_MarchaRise;UDInt;RO;;Counts movement start edges.
+"DB_Diag_AutoCam1_360".Cnt_MarchaFall;UDInt;RO;;Counts movement stop edges.
+"DB_Diag_AutoCam1_360".Cnt_ControlWordChange;UDInt;RO;;Counts Altivar control word changes.
+"DB_Diag_AutoCam1_360".Cnt_SpeedSetpointChange;UDInt;RO;;Counts speed setpoint changes.
+"DB_Diag_AutoCam1_360".Cnt_StatusWordChange;UDInt;RO;;Counts Altivar status changes.
+"DB_Diag_AutoCam1_360".LastEventCode;UInt;RO;;Last rotate/cycle diagnostic event.
+"DB_Diag_AutoCam1_360".ControlWord;Word;RO;;Diagnostic copy of Control_Word.
+"DB_Diag_AutoCam1_360".SpeedSetpointWord;Word;RO;;Diagnostic copy of Speed_Setpoint.
+"DB_Diag_AutoCam1_360".StatusWord;Word;RO;;Diagnostic copy of Status_Word.

@@ -38,6 +38,10 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         ManualAuto,
         AutoCam1Active,
         AutoCam1Error,
+        Layout1Active,
+        Layout2Active,
+        Layout3Active,
+        Layout4Active,
         OpenGripper,
         CloseGripper,
         NewPosition,
@@ -47,7 +51,12 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         InspectionComplete,
         RotateCommand,
         ManualAutoCommand,
-        AutoCam1Start
+        AutoCam1Start,
+        OriginCommand,
+        Layout1Available,
+        Layout2Available,
+        Layout3Available,
+        Layout4Available
     }
 
     public sealed class PlcSignalDefinition
@@ -87,7 +96,15 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         public const int DefaultPlcToPcDbNumber = 151;
         public const int DefaultDiagnosticDbNumber = 8;
         public const int PlcToPcReadLength = 9;
-        public const int PcToPlcBoolWriteLength = 2;
+        public const int PcToPlcBoolWriteLength = 3;
+
+        public const int PcToPlcTurningAngleOffset = 4;
+
+        public const int PcToPlcLegacyTurningSpeedOffset = 8;
+
+        // DB150."VELOCIDAD GIRO" is the existing UInt command used for speeds above 255.
+        public const int PcToPlcTurningSpeedOffset = 22;
+        public const int PcToPlcTurningPartOffset = 24;
 
         public const int DefaultDbNumber = DefaultPcToPlcDbNumber;
 
@@ -111,12 +128,17 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             new PlcSignalDefinition(PlcSignalId.AutoCam1Active, "AutoCam1 active", PlcSignalDirection.Input, PlcDbRole.PlcToPc, 1, 6),
             new PlcSignalDefinition(PlcSignalId.AutoCam1Error, "AutoCam1 error", PlcSignalDirection.Input, PlcDbRole.PlcToPc, 1, 7),
 
+            new PlcSignalDefinition(PlcSignalId.Layout1Active, "Layout 1 active", PlcSignalDirection.Input, PlcDbRole.PlcToPc, 2, 0),
+            new PlcSignalDefinition(PlcSignalId.Layout2Active, "Layout 2 active", PlcSignalDirection.Input, PlcDbRole.PlcToPc, 2, 1),
+            new PlcSignalDefinition(PlcSignalId.Layout3Active, "Layout 3 active", PlcSignalDirection.Input, PlcDbRole.PlcToPc, 2, 2),
+            new PlcSignalDefinition(PlcSignalId.Layout4Active, "Layout 4 active", PlcSignalDirection.Input, PlcDbRole.PlcToPc, 2, 3),
+
             new PlcSignalDefinition(PlcSignalId.SystemReady, "App ready (EstadoAPP)", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 0),
             new PlcSignalDefinition(PlcSignalId.Error, "App alarm", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 1),
             new PlcSignalDefinition(PlcSignalId.Busy, "App busy / Estado", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 2),
             new PlcSignalDefinition(PlcSignalId.OpenGripper, "Open gripper", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 3),
             new PlcSignalDefinition(PlcSignalId.CloseGripper, "Close gripper", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 4),
-            new PlcSignalDefinition(PlcSignalId.NewPosition, "New position", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 5),
+            new PlcSignalDefinition(PlcSignalId.NewPosition, "Set origin", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 5),
             new PlcSignalDefinition(PlcSignalId.ResetCommand, "Reset command", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 6),
             new PlcSignalDefinition(PlcSignalId.AbortCommand, "Abort command", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 0, 7),
 
@@ -126,7 +148,13 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             new PlcSignalDefinition(PlcSignalId.RotateCommand, "Rotate command", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 1, 3),
             new PlcSignalDefinition(PlcSignalId.ManualAutoCommand, "Manual / auto command", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 1, 4),
             new PlcSignalDefinition(PlcSignalId.AutoCam1Start, "AutoCam1 360 start", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 1, 5),
-            new PlcSignalDefinition(PlcSignalId.ResultNg, "BDI result NG (Reserva3)", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 1, 6)
+            new PlcSignalDefinition(PlcSignalId.ResultNg, "BDI result NG (Reserva3)", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 1, 6),
+            new PlcSignalDefinition(PlcSignalId.OriginCommand, "Origin", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 1, 7),
+
+            new PlcSignalDefinition(PlcSignalId.Layout1Available, "Layout 1 available", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 2, 0),
+            new PlcSignalDefinition(PlcSignalId.Layout2Available, "Layout 2 available", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 2, 1),
+            new PlcSignalDefinition(PlcSignalId.Layout3Available, "Layout 3 available", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 2, 2),
+            new PlcSignalDefinition(PlcSignalId.Layout4Available, "Layout 4 available", PlcSignalDirection.Output, PlcDbRole.PcToPlc, 2, 3)
         };
 
         public static IDictionary<PlcSignalId, bool> Decode(

@@ -173,8 +173,17 @@ namespace BrakeDiscInspector_GUI_ROI
         private string? _masterTemplateM2Path;
         private string? _masterTemplateKey;
         private bool IsRoiRepositionFrozen => _freezeRoiRepositionCounter > 0;
-        private double _lastSidePanelWidth = 520;
+        private const double DefaultNavColumnWidth = 220.0;
+        private const double DefaultSidePanelWidth = 480.0;
+        private const double WideLayoutBreakpoint = 1750.0;
+        private const double DenseLayoutBreakpoint = 1500.0;
+        private const double CompactLayoutBreakpoint = 1280.0;
+        private double _lastSidePanelWidth = DefaultSidePanelWidth;
         private bool _isPanelCollapsed;
+        private bool _isApplyingResponsiveLayout;
+        private bool _isPresentationCompactLayout;
+        private bool _compactModeEnabled;
+        private string _lastResponsiveLayoutBucket = string.Empty;
         private string _modeStatusText = "Ready";
         public string ModeStatusText
         {
@@ -882,6 +891,13 @@ namespace BrakeDiscInspector_GUI_ROI
         private double _canvasZoom = 1.0;
         private double _canvasPanX;
         private double _canvasPanY;
+        private bool _isCanvasHudDragging;
+        private FrameworkElement? _draggedCanvasHud;
+        private System.Windows.Point _canvasHudDragStartPoint;
+        private double _canvasHudDragStartX;
+        private double _canvasHudDragStartY;
+        private double _canvasHudDragBaseLeft;
+        private double _canvasHudDragBaseTop;
 
         private WorkflowViewModel? _workflowViewModel;
         private WorkflowViewModel? ViewModel => _workflowViewModel;
@@ -908,6 +924,39 @@ namespace BrakeDiscInspector_GUI_ROI
 
         public LayoutProfilesViewModel? LayoutProfiles { get; private set; }
 
+        public int LayoutRecipeNumber
+        {
+            get => Math.Max(1, _layout?.RecipeNumber ?? 1);
+            set
+            {
+                var normalized = Math.Max(1, value);
+                _layout ??= new MasterLayout();
+                if (_layout.RecipeNumber != normalized)
+                {
+                    _layout.RecipeNumber = normalized;
+                    OnPropertyChanged();
+                    _commsVm?.SetAvailableRecipeNumbers(GetAvailableRecipeNumbers());
+                    TryPersistLayout();
+                }
+            }
+        }
+
+        public int LayoutLightingNumber
+        {
+            get => Math.Max(1, _layout?.LightingNumber ?? 1);
+            set
+            {
+                var normalized = Math.Max(1, value);
+                _layout ??= new MasterLayout();
+                if (_layout.LightingNumber != normalized)
+                {
+                    _layout.LightingNumber = normalized;
+                    OnPropertyChanged();
+                    TryPersistLayout();
+                }
+            }
+        }
+
         public bool LayoutAutosaveEnabled
         {
             get => _layoutAutosaveEnabled;
@@ -918,6 +967,33 @@ namespace BrakeDiscInspector_GUI_ROI
                     _layoutAutosaveEnabled = value;
                     OnPropertyChanged();
                 }
+            }
+        }
+
+        public bool IsCompactModeEnabled
+        {
+            get => _compactModeEnabled;
+            set
+            {
+                if (_compactModeEnabled == value)
+                {
+                    return;
+                }
+
+                _compactModeEnabled = value;
+                OnPropertyChanged();
+
+                try
+                {
+                    Settings.Default.CompactModeEnabled = value;
+                    Settings.Default.Save();
+                }
+                catch (Exception ex)
+                {
+                    GuiLog.Warn($"[responsive] compact mode save failed: {ex.Message}");
+                }
+
+                ApplyPresentationDensity(value, "compact-mode-switch", ActualWidth, ActualHeight);
             }
         }
 
@@ -1199,6 +1275,15 @@ namespace BrakeDiscInspector_GUI_ROI
                 OnPropertyChanged();
 
                 HeatmapOverlay?.SetCurrentValue(UIElement.OpacityProperty, _heatmapOverlayOpacity);
+                foreach (var entry in _heatmapOverlayEntries.Values)
+                {
+                    entry.Image.SetCurrentValue(UIElement.OpacityProperty, _heatmapOverlayOpacity);
+                }
+
+                foreach (var image in _batchHeatmapImagesByRoi.Values)
+                {
+                    image.SetCurrentValue(UIElement.OpacityProperty, _heatmapOverlayOpacity);
+                }
 
                 if (_workflowViewModel != null)
                 {
@@ -1472,10 +1557,11 @@ namespace BrakeDiscInspector_GUI_ROI
             {
                 var snapshot = BuildLayoutSnapshotForSave();
                 AppendLog($"[layout] saving ROI-model snapshot ({context})"); // CODEX: persist layout straight from ROI models, never from batch visuals.
-                MasterLayoutManager.Save(_preset, snapshot);
+                SaveLayoutSnapshotToActiveFile(snapshot, context);
                 _workflowViewModel?.SetLayoutName(GetCurrentLayoutName());
                 SyncRecipeIdWithLayout(GetCurrentLayoutName());
                 _workflowViewModel?.AlignDatasetPathsWithCurrentLayout();
+                SyncCommsWithCurrentLayout();
                 AppendLog($"{prefix} layout saved ({context})");
                 return true;
             }
@@ -1485,6 +1571,24 @@ namespace BrakeDiscInspector_GUI_ROI
                 errorMessage = ex.Message;
                 return false;
             }
+        }
+
+        private void SaveLayoutSnapshotToActiveFile(MasterLayout snapshot, string context)
+        {
+            if (_preset == null)
+            {
+                throw new InvalidOperationException("Preset no inicializado.");
+            }
+
+            var targetPath = !string.IsNullOrWhiteSpace(_currentLayoutFilePath)
+                ? _currentLayoutFilePath
+                : MasterLayoutManager.GetDefaultPath(_preset);
+
+            targetPath = MasterLayoutManager.EnsureLayoutJsonExtension(targetPath);
+            _currentLayoutFilePath = targetPath;
+
+            MasterLayoutManager.SaveAs(_preset, snapshot, targetPath);
+            AppendLog($"[layout] saved active file ({context}) path='{targetPath}' samples='{snapshot.SamplesFolder ?? string.Empty}'");
         }
 
         private bool TryAutosaveLayout(string context)
@@ -1527,6 +1631,7 @@ namespace BrakeDiscInspector_GUI_ROI
             ResetInspectionSlotsUi();
 
             _layout = layout;
+            EnsureLayoutMetadataDefaults();
             _hasAppliedLayoutSnapshot = true;
             ClearLastAcceptedAnchors($"layout:{sourceContext}");
 
@@ -1542,6 +1647,7 @@ namespace BrakeDiscInspector_GUI_ROI
             SyncRecipeIdWithLayout(layoutName);
             UpdateLayoutLoadedState(_layout, _currentLayoutFilePath);
             EnsureInspectionDatasetStructure();
+            SyncCommsWithCurrentLayout();
 
             FreezeAllRois(_layout);
             RemoveAllRoiAdorners();
@@ -1579,7 +1685,38 @@ namespace BrakeDiscInspector_GUI_ROI
             RequestRoiVisibilityRefresh();
             RedrawOverlaySafe();
             UpdateRoiHud();
+            _ = ApplyLayoutSamplesFolderAsync();
             Snack($"Layout {layoutName} cargado");
+        }
+
+        private async Task ApplyLayoutSamplesFolderAsync()
+        {
+            var folder = _layout?.SamplesFolder ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                ClearThumbnailFolderSelection();
+                return;
+            }
+
+            if (!Directory.Exists(folder))
+            {
+                _thumbnailFolderPath = folder;
+                OnPropertyChanged(nameof(ThumbnailFolderDisplay));
+                _imageThumbnails.Clear();
+                SelectedThumbnail = null;
+                AppendLog($"[thumbs] samples folder not found for layout: '{folder}'");
+                return;
+            }
+
+            await LoadThumbnailFolderAsync(folder, persistToLayout: false).ConfigureAwait(false);
+        }
+
+        private void ClearThumbnailFolderSelection()
+        {
+            _thumbnailFolderPath = string.Empty;
+            SelectedThumbnail = null;
+            _imageThumbnails.Clear();
+            OnPropertyChanged(nameof(ThumbnailFolderDisplay));
         }
 
         private async Task RefreshInspectionDatasetsAfterLayoutAsync(string sourceContext)
@@ -2043,7 +2180,7 @@ namespace BrakeDiscInspector_GUI_ROI
             return true;
         }
 
-        private void ApplyPlacementForAnchors(
+        private bool ApplyPlacementForAnchors(
             string imageKey,
             SWPoint m1Detected,
             SWPoint m2Detected,
@@ -2051,19 +2188,22 @@ namespace BrakeDiscInspector_GUI_ROI
         {
             if (_layout == null)
             {
-                return;
+                _lastInspectionRepositioned = false;
+                return false;
             }
 
             if (!IsFinitePoint(m1Detected) || !IsFinitePoint(m2Detected))
             {
                 InspLog($"[PLACE] skip non-finite anchors det=({m1Detected.X:0.###},{m1Detected.Y:0.###}) ({m2Detected.X:0.###},{m2Detected.Y:0.###})");
-                return;
+                _lastInspectionRepositioned = false;
+                return false;
             }
 
             if (_workflowViewModel == null)
             {
                 InspLog($"[PLACE] skipped: workflow viewmodel missing reason={reason}");
-                return;
+                _lastInspectionRepositioned = false;
+                return false;
             }
 
             if (!_workflowViewModel.TryApplyPlacementToLayout(
@@ -2074,31 +2214,56 @@ namespace BrakeDiscInspector_GUI_ROI
                 out var output))
             {
                 InspLog($"[PLACE] failed to apply placement reason={reason}");
-                return;
+                _lastInspectionRepositioned = false;
+                return false;
             }
 
-            _workflowViewModel.SetInspectionRoiModels(
-                _layout.Inspection1,
-                _layout.Inspection2,
-                _layout.Inspection3,
-                _layout.Inspection4);
+            var repositioned = output.InspectionsPlaced.Count > 0;
+            _lastInspectionRepositioned = repositioned;
+            InspLog($"[PLACE] applied reason={reason} inspections={output.InspectionsPlaced.Count} masters={output.MastersPlaced.Count} repositioned={repositioned}");
 
-            RefreshInspectionRoiSlots(new[]
+            try
             {
-                _layout.Inspection1,
-                _layout.Inspection2,
-                _layout.Inspection3,
-                _layout.Inspection4
-            });
+                UI(() =>
+                {
+                    _workflowViewModel.SetInspectionRoiModels(
+                        _layout.Inspection1,
+                        _layout.Inspection2,
+                        _layout.Inspection3,
+                        _layout.Inspection4);
 
-            _lastInspectionRepositioned = output.InspectionsPlaced.Count > 0;
-            UI(() =>
+                    RefreshInspectionRoiSlots(new[]
+                    {
+                        _layout.Inspection1,
+                        _layout.Inspection2,
+                        _layout.Inspection3,
+                        _layout.Inspection4
+                    });
+                });
+            }
+            catch (Exception ex)
             {
-                RedrawAllRois();
-                UpdateRoiHud();
-                try { RedrawAnalysisCrosses(); }
-                catch { }
-            });
+                InspLog($"[PLACE] refresh failed after placement reason={reason}: {ex.Message}");
+                GuiLog.Error($"[PLACE] refresh failed after placement reason={reason}", ex);
+            }
+
+            try
+            {
+                UI(() =>
+                {
+                    RedrawAllRois();
+                    UpdateRoiHud();
+                    try { RedrawAnalysisCrosses(); }
+                    catch { }
+                });
+            }
+            catch (Exception ex)
+            {
+                InspLog($"[PLACE] canvas refresh failed after placement reason={reason}: {ex.Message}");
+                GuiLog.Error($"[PLACE] canvas refresh failed after placement reason={reason}", ex);
+            }
+
+            return repositioned;
         }
 
         private sealed class AnalyzeMasterDecisionInfo
@@ -2112,8 +2277,21 @@ namespace BrakeDiscInspector_GUI_ROI
             public SWPoint AppliedM2 { get; set; }
             public SWPoint NewM1 { get; set; }
             public SWPoint NewM2 { get; set; }
+            public bool InspectionRoisRepositioned { get; set; }
             public string Reason { get; set; } = string.Empty;
         }
+
+        private enum DiskStatusBadgeState
+        {
+            Ok,
+            Ng,
+            Error
+        }
+
+        private const double RoiScoreHudBarWidthDefault = 168.0;
+        private const double RoiScoreHudBarHeightDefault = 12.0;
+        private double _roiScoreHudBarWidth = RoiScoreHudBarWidthDefault;
+        private double _roiScoreHudBarHeight = RoiScoreHudBarHeightDefault;
 
         private bool AcceptNewDetectionIfDifferent(SWPoint newM1, SWPoint newM2, double score1, double score2, out AnalyzeMasterDecisionInfo decisionInfo)
         {
@@ -2253,7 +2431,7 @@ namespace BrakeDiscInspector_GUI_ROI
             var applyDx = m1ToApply.X - baselineM1Point.X;
             var applyDy = m1ToApply.Y - baselineM1Point.Y;
             InspLog($"[APPLY] baselineM1=({baselineM1Point.X:0.###},{baselineM1Point.Y:0.###}) acceptedM1=({m1ToApply.X:0.###},{m1ToApply.Y:0.###}) deltaPx=({applyDx:0.###},{applyDy:0.###}) angle={applyAngle:0.###}");
-            ApplyPlacementForAnchors(imageKey, m1ToApply, m2ToApply, "analyze-master");
+            decisionInfo.InspectionRoisRepositioned = ApplyPlacementForAnchors(imageKey, m1ToApply, m2ToApply, "analyze-master");
 
             if (accept)
             {
@@ -2708,6 +2886,7 @@ namespace BrakeDiscInspector_GUI_ROI
         private bool _heatmapSliderEventsHooked;
         private bool _heatmapOpacityEventsHooked;
         private double _heatmapNormMax = 1.0; // Global heatmap scale (1.0 = default). Lower -> brighter, Higher -> darker.
+        private bool _diskStatusErrorOverrideActive;
 
         private static void UILog(string msg)
         {
@@ -2720,10 +2899,28 @@ namespace BrakeDiscInspector_GUI_ROI
         private WorkflowViewModel? _batchVmCached = null;
         private DispatcherOperation? _pendingBatchPlacementOp; // CODEX: coalesce pending batch placements to avoid stale ROI indices.
         private TextBlock? _batchInfoOverlay;
+        private readonly Dictionary<string, HeatmapOverlayEntry> _heatmapOverlayEntries =
+            new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<int, System.Windows.Controls.Image> _batchHeatmapImagesByRoi = new();
 
         // Cache of last gray heatmap to recolor on-the-fly
         private byte[]? _lastHeatmapGray;
         private int _lastHeatmapW, _lastHeatmapH;
+
+        private sealed class HeatmapOverlayEntry
+        {
+            public HeatmapOverlayEntry(System.Windows.Controls.Image image)
+            {
+                Image = image;
+            }
+
+            public System.Windows.Controls.Image Image { get; }
+            public HeatmapRoiModel? Roi { get; set; }
+            public byte[]? Gray { get; set; }
+            public int Width { get; set; }
+            public int Height { get; set; }
+            public BitmapSource? Bitmap { get; set; }
+        }
 
         private IEnumerable<RoiModel> SavedRois
         {
@@ -3454,10 +3651,12 @@ namespace BrakeDiscInspector_GUI_ROI
                 _chkHeatmap.Checked += (_, __) =>
                 {
                     if (HeatmapOverlay != null) HeatmapOverlay.Visibility = Visibility.Visible;
+                    SetHeatmapOverlayEntriesVisibility(Visibility.Visible);
                 };
                 _chkHeatmap.Unchecked += (_, __) =>
                 {
                     if (HeatmapOverlay != null) HeatmapOverlay.Visibility = Visibility.Collapsed;
+                    SetHeatmapOverlayEntriesVisibility(Visibility.Collapsed);
                 };
                 _heatmapCheckboxEventsHooked = true;
             }
@@ -3480,6 +3679,7 @@ namespace BrakeDiscInspector_GUI_ROI
                         if (_lblHeatmapScale != null)
                             _lblHeatmapScale.Text = $"Heatmap Scale: {_heatmapNormMax:0.00}";
                         try { RebuildHeatmapOverlayFromCache(); } catch { /* safe no-op */ }
+                        try { RebuildAllHeatmapOverlaysFromCache(); } catch { /* safe no-op */ }
                     };
                     _sldHeatmapScale.ValueChanged += HeatmapScaleSlider_ValueChangedSync;
                     _heatmapSliderEventsHooked = true;
@@ -3515,6 +3715,9 @@ namespace BrakeDiscInspector_GUI_ROI
                 HeatmapOverlay.Visibility = _chkHeatmap.IsChecked == true
                     ? Visibility.Visible
                     : Visibility.Collapsed;
+                SetHeatmapOverlayEntriesVisibility(_chkHeatmap.IsChecked == true
+                    ? Visibility.Visible
+                    : Visibility.Collapsed);
             }
         }
 
@@ -3550,11 +3753,41 @@ namespace BrakeDiscInspector_GUI_ROI
             if (CanvasROI == null)
                 return;
 
+            var labelsToRemove = new List<FrameworkElement>();
+
             if (_roiLabels.TryGetValue(shape, out var label))
             {
-                CanvasROI.Children.Remove(label);
-                _roiLabels.Remove(shape);
+                labelsToRemove.Add(label);
             }
+
+            if (shape.Tag is RoiModel roi)
+            {
+                var overlayTag = BuildOverlayTag(roi);
+                labelsToRemove.AddRange(CanvasROI.Children
+                    .OfType<FrameworkElement>()
+                    .Where(fe => Equals(fe.Tag, overlayTag)));
+
+                var labelText = ResolveRoiLabelText(roi);
+                if (string.IsNullOrWhiteSpace(labelText))
+                {
+                    labelText = roi.Label;
+                }
+
+                if (!string.IsNullOrWhiteSpace(labelText))
+                {
+                    var labelName = "roiLabel_" + labelText.Replace(" ", "_");
+                    labelsToRemove.AddRange(CanvasROI.Children
+                        .OfType<FrameworkElement>()
+                        .Where(fe => string.Equals(fe.Name, labelName, StringComparison.Ordinal)));
+                }
+            }
+
+            foreach (var element in labelsToRemove.Distinct().ToList())
+            {
+                CanvasROI.Children.Remove(element);
+            }
+
+            _roiLabels.Remove(shape);
         }
 
         private bool _syncScheduled;
@@ -3767,10 +4000,266 @@ namespace BrakeDiscInspector_GUI_ROI
 
                 SetPanelCollapsed(settings.IsSidePanelCollapsed, false);
                 ApplyTheme(settings.ThemePreference);
+                IsCompactModeEnabled = settings.CompactModeEnabled;
+                ApplyResponsiveLayout("saved-preferences");
             }
             catch (Exception ex)
             {
                 GuiLog.Error("[ui] failed to apply saved preferences", ex);
+            }
+        }
+
+        private void ApplyResponsiveLayout(string reason)
+        {
+            if (_isApplyingResponsiveLayout
+                || NavColumn == null
+                || SidePanelColumn == null
+                || ViewerColumn == null)
+            {
+                return;
+            }
+
+            if (_isPanelCollapsed)
+            {
+                return;
+            }
+
+            var width = ActualWidth;
+            var height = ActualHeight;
+            if (double.IsNaN(width) || width <= 0)
+            {
+                return;
+            }
+
+            _isApplyingResponsiveLayout = true;
+            try
+            {
+                string bucket;
+                double navWidth;
+                double sideCap;
+                double sideMin;
+                double viewerMin;
+                double logoWidth;
+                double titleSize;
+                double subtitleSize;
+                double topBarPadX;
+
+                if (width < CompactLayoutBreakpoint)
+                {
+                    bucket = "compact";
+                    navWidth = 150;
+                    sideCap = 360;
+                    sideMin = 320;
+                    viewerMin = 260;
+                    logoWidth = 132;
+                    titleSize = 21;
+                    subtitleSize = 11;
+                    topBarPadX = 10;
+                }
+                else if (width < DenseLayoutBreakpoint)
+                {
+                    bucket = "dense";
+                    navWidth = 164;
+                    sideCap = 420;
+                    sideMin = 340;
+                    viewerMin = 300;
+                    logoWidth = 150;
+                    titleSize = 23;
+                    subtitleSize = 11;
+                    topBarPadX = 12;
+                }
+                else if (width < WideLayoutBreakpoint || height < 820)
+                {
+                    bucket = "balanced";
+                    navWidth = 188;
+                    sideCap = 460;
+                    sideMin = 340;
+                    viewerMin = 420;
+                    logoWidth = 174;
+                    titleSize = 24;
+                    subtitleSize = 12;
+                    topBarPadX = 14;
+                }
+                else
+                {
+                    bucket = "wide";
+                    navWidth = DefaultNavColumnWidth;
+                    sideCap = SidePanelColumn.MaxWidth > 0 ? Math.Min(SidePanelColumn.MaxWidth, 520) : 520;
+                    sideMin = 360;
+                    viewerMin = 520;
+                    logoWidth = 203;
+                    titleSize = 26;
+                    subtitleSize = 12;
+                    topBarPadX = 16;
+                }
+
+                NavColumn.MinWidth = Math.Min(NavColumn.MinWidth, navWidth);
+                SidePanelColumn.MinWidth = sideMin;
+                ViewerColumn.MinWidth = viewerMin;
+
+                var preferredSideWidth = _lastSidePanelWidth > 0 ? _lastSidePanelWidth : DefaultSidePanelWidth;
+                var sideWidth = Math.Max(sideMin, Math.Min(preferredSideWidth, sideCap));
+
+                SetColumnWidth(NavColumn, navWidth);
+                SetColumnWidth(SidePanelColumn, sideWidth);
+
+                if (NavLogo != null)
+                {
+                    NavLogo.Width = logoWidth;
+                    NavLogo.Height = Math.Round(logoWidth * 77.0 / 203.0);
+                }
+
+                if (NavLogoHost != null)
+                {
+                    NavLogoHost.Width = logoWidth;
+                }
+
+                if (WindowTitleText != null)
+                {
+                    WindowTitleText.FontSize = titleSize;
+                }
+
+                if (WindowSubtitleText != null)
+                {
+                    WindowSubtitleText.FontSize = subtitleSize;
+                }
+
+                if (TopBarRightBorder != null)
+                {
+                    TopBarRightBorder.Padding = new Thickness(topBarPadX, 0, topBarPadX, 0);
+                }
+
+                var presentationCompact = IsCompactModeEnabled;
+                ApplyPresentationDensity(presentationCompact, reason, width, height);
+
+                if (!string.Equals(_lastResponsiveLayoutBucket, bucket, StringComparison.Ordinal))
+                {
+                    _lastResponsiveLayoutBucket = bucket;
+                    GuiLog.Info($"[responsive] bucket={bucket} reason={reason} window={width:0}x{height:0} nav={navWidth:0} side={sideWidth:0} viewerMin={viewerMin:0}");
+                    AppendResizeLog($"[responsive] bucket={bucket} reason={reason} window={width:0}x{height:0} nav={navWidth:0} side={sideWidth:0} viewerMin={viewerMin:0}");
+                }
+            }
+            catch (Exception ex)
+            {
+                GuiLog.Warn($"[responsive] layout update failed: {ex.Message}");
+            }
+            finally
+            {
+                _isApplyingResponsiveLayout = false;
+            }
+        }
+
+        private void ApplyPresentationDensity(bool compact, string reason, double width, double height)
+        {
+            var changed = _isPresentationCompactLayout != compact;
+            _isPresentationCompactLayout = compact;
+
+            SetPresentationResource("Presentation.ThumbnailPanelMinHeight", compact ? 106d : 150d);
+            SetPresentationResource("Presentation.ThumbnailStripHeight", compact ? 70d : 104d);
+            SetPresentationResource("Presentation.ThumbnailItemWidth", compact ? 74d : 100d);
+            SetPresentationResource("Presentation.ThumbnailItemHeight", compact ? 54d : 80d);
+            SetPresentationResource("Presentation.ThumbnailImageHeight", compact ? 37d : 58d);
+            SetPresentationResource("Presentation.ThumbnailFontSize", compact ? 8.5d : 11d);
+            SetPresentationResource("Presentation.OpenFolderButtonHeight", compact ? 27d : 38d);
+            SetPresentationResource("Presentation.OpenFolderButtonMinWidth", compact ? 110d : 140d);
+
+            if (ThumbnailPanel != null)
+            {
+                ThumbnailPanel.Padding = compact ? new Thickness(6) : new Thickness(8);
+                ThumbnailPanel.MinHeight = compact ? 106 : 150;
+            }
+
+            if (BtnOpenImageFolder != null)
+            {
+                BtnOpenImageFolder.Height = compact ? 27 : 38;
+                BtnOpenImageFolder.MinHeight = 0;
+                BtnOpenImageFolder.MinWidth = compact ? 110 : 140;
+                BtnOpenImageFolder.Padding = compact ? new Thickness(9, 2, 9, 2) : new Thickness(10, 3, 10, 3);
+            }
+
+            if (ThumbnailStripList != null)
+            {
+                ThumbnailStripList.Height = compact ? 70 : 104;
+            }
+
+            if (RoiHudOverlay != null)
+            {
+                RoiHudOverlay.MaxWidth = compact ? 138 : 356;
+                RoiHudOverlay.MaxHeight = compact ? 170 : 480;
+                RoiHudOverlay.Margin = compact ? new Thickness(12, 24, 0, 0) : new Thickness(18, 36, 0, 0);
+            }
+
+            if (RoiHudPanel != null)
+            {
+                RoiHudPanel.MaxWidth = compact ? 138 : 356;
+                RoiHudPanel.MaxHeight = compact ? 170 : 480;
+                RoiHudPanel.Padding = compact ? new Thickness(4) : new Thickness(5);
+                RoiHudPanel.LayoutTransform = new ScaleTransform(compact ? 0.62 : 1.48, compact ? 0.62 : 1.48);
+            }
+
+            _roiScoreHudBarWidth = compact ? 116.0 : RoiScoreHudBarWidthDefault;
+            _roiScoreHudBarHeight = compact ? 8.0 : RoiScoreHudBarHeightDefault;
+
+            if (RoiScoreHudOverlay != null)
+            {
+                RoiScoreHudOverlay.Margin = compact ? new Thickness(0, 116, 18, 0) : new Thickness(0, 154, 32, 0);
+                RoiScoreHudOverlay.MaxWidth = compact ? 210 : double.PositiveInfinity;
+            }
+
+            if (RoiScoreHudPanel != null)
+            {
+                RoiScoreHudPanel.Padding = compact ? new Thickness(5) : new Thickness(8);
+                RoiScoreHudPanel.MaxWidth = compact ? 210 : double.PositiveInfinity;
+            }
+
+            if (HeatmapHUD != null)
+            {
+                HeatmapHUD.Padding = compact ? new Thickness(4) : new Thickness(6);
+                HeatmapHUD.Margin = compact ? new Thickness(0, 0, 8, 12) : new Thickness(0, 0, 11, 19);
+            }
+
+            if (HeatmapScaleLabel != null)
+            {
+                HeatmapScaleLabel.FontSize = compact ? 8.5 : 10;
+                HeatmapScaleLabel.Margin = compact ? new Thickness(0, 0, 4, 0) : new Thickness(0, 0, 5, 0);
+            }
+
+            if (HeatmapOpacityLabel != null)
+            {
+                HeatmapOpacityLabel.FontSize = compact ? 8.5 : 10;
+                HeatmapOpacityLabel.Margin = compact ? new Thickness(0, 0, 4, 0) : new Thickness(0, 0, 5, 0);
+            }
+
+            if (HeatmapScaleSlider != null)
+            {
+                HeatmapScaleSlider.Width = compact ? 72 : 107;
+                HeatmapScaleSlider.Margin = compact ? new Thickness(0, 0, 6, 0) : new Thickness(0, 0, 8, 0);
+            }
+
+            if (HeatmapOpacitySlider != null)
+            {
+                HeatmapOpacitySlider.Width = compact ? 62 : 93;
+            }
+
+            if (changed)
+            {
+                GuiLog.Info($"[responsive] presentation-compact={compact} reason={reason} window={width:0}x{height:0}");
+                AppendResizeLog($"[responsive] presentation-compact={compact} reason={reason} window={width:0}x{height:0}");
+                UpdateRoiScoreHud();
+                UpdateRoiHud();
+            }
+        }
+
+        private void SetPresentationResource(string key, double value)
+        {
+            Resources[key] = value;
+        }
+
+        private static void SetColumnWidth(ColumnDefinition column, double width)
+        {
+            if (Math.Abs(column.Width.Value - width) > 0.5 || column.Width.GridUnitType != GridUnitType.Pixel)
+            {
+                column.Width = new GridLength(width);
             }
         }
 
@@ -3788,14 +4277,28 @@ namespace BrakeDiscInspector_GUI_ROI
                     _lastSidePanelWidth = SidePanelColumn.ActualWidth;
                 }
 
+                SidePanelColumn.MinWidth = 0;
+                NavColumn.MinWidth = 0;
                 SidePanelColumn.Width = new GridLength(0);
                 NavColumn.Width = new GridLength(0);
+                if (PanelSplitter != null)
+                {
+                    PanelSplitter.Visibility = Visibility.Collapsed;
+                }
             }
             else
             {
+                NavColumn.MinWidth = 150;
+                SidePanelColumn.MinWidth = 320;
+                if (PanelSplitter != null)
+                {
+                    PanelSplitter.Visibility = Visibility.Visible;
+                }
+
                 var targetWidth = Math.Max(_lastSidePanelWidth, SidePanelColumn.MinWidth);
                 SidePanelColumn.Width = new GridLength(targetWidth);
-                NavColumn.Width = new GridLength(Math.Max(NavColumn.MinWidth, NavColumn.Width.Value > 0 ? NavColumn.Width.Value : 200));
+                NavColumn.Width = new GridLength(Math.Max(NavColumn.MinWidth, NavColumn.Width.Value > 0 ? NavColumn.Width.Value : DefaultNavColumnWidth));
+                ApplyResponsiveLayout("panel-expanded");
             }
 
             _isPanelCollapsed = collapsed;
@@ -4175,6 +4678,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 SetSliderValueFromResource(ControlTextFontSizeSlider, "UI.FontSize.ControlText");
                 SetSliderValueFromResource(ButtonTextFontSizeSlider, "UI.FontSize.ButtonText");
                 SetSliderValueFromResource(CheckBoxFontSizeSlider, "UI.FontSize.CheckBox");
+                SetSliderValueFromResource(DiskStatusDetailsFontSizeSlider, "UI.FontSize.DiskStatusDetails");
 
                 SetColorTextFromResource(ForegroundColorBox, "UI.Brush.Foreground");
                 SetColorTextFromResource(AccentColorBox, "UI.Brush.Accent");
@@ -4900,6 +5404,117 @@ namespace BrakeDiscInspector_GUI_ROI
             _workflowViewModel.SetLayoutLoadedState(hasLoadedLayout);
         }
 
+        private void EnsureLayoutMetadataDefaults()
+        {
+            _layout ??= new MasterLayout();
+            _layout.RecipeNumber = Math.Max(1, _layout.RecipeNumber);
+            _layout.LightingNumber = Math.Max(1, _layout.LightingNumber);
+            _layout.SamplesFolder ??= string.Empty;
+
+            MasterLayoutManager.NormalizeLayoutCameras(_layout);
+            if (_layout.Cameras.Count == 1
+                && IsDefaultLayoutCameraPlaceholder(_layout.Cameras[0])
+                && _appConfig.Comms?.Camera != null)
+            {
+                var camera = _layout.Cameras[0];
+                camera.Provider = string.IsNullOrWhiteSpace(_appConfig.Comms.Camera.Provider)
+                    ? "Disabled"
+                    : _appConfig.Comms.Camera.Provider;
+                camera.Source = _appConfig.Comms.Camera.Source ?? string.Empty;
+                camera.SerialNumber = _appConfig.Comms.Camera.SerialNumber ?? string.Empty;
+                camera.Alias = string.IsNullOrWhiteSpace(_appConfig.Comms.Camera.Alias)
+                    ? "Camera 1"
+                    : _appConfig.Comms.Camera.Alias;
+            }
+
+            OnPropertyChanged(nameof(LayoutRecipeNumber));
+            OnPropertyChanged(nameof(LayoutLightingNumber));
+            OnPropertyChanged(nameof(Layout));
+        }
+
+        private static bool IsDefaultLayoutCameraPlaceholder(LayoutCameraConfig camera)
+            => camera != null
+               && string.Equals(camera.Provider, "Disabled", StringComparison.OrdinalIgnoreCase)
+               && string.IsNullOrWhiteSpace(camera.Source)
+               && string.IsNullOrWhiteSpace(camera.SerialNumber);
+
+        private void SyncCommsWithCurrentLayout()
+        {
+            if (_commsVm == null)
+            {
+                return;
+            }
+
+            EnsureLayoutMetadataDefaults();
+            _commsVm.SetLayoutContext(
+                GetCurrentLayoutName(),
+                _layout.Cameras,
+                _layout.RecipeNumber,
+                _layout.LightingNumber,
+                GetAvailableRecipeNumbers());
+        }
+
+        private IReadOnlyCollection<int> GetAvailableRecipeNumbers()
+        {
+            var result = new SortedSet<int>();
+            if (_layout?.RecipeNumber > 0)
+            {
+                result.Add(_layout.RecipeNumber);
+            }
+
+            var profiles = LayoutProfiles?.Profiles;
+            if (profiles != null)
+            {
+                foreach (var profile in profiles)
+                {
+                    if (profile == null || profile.IsLastLayout || string.IsNullOrWhiteSpace(profile.FilePath))
+                    {
+                        continue;
+                    }
+
+                    if (TryReadRecipeNumber(profile.FilePath, out var recipeNumber))
+                    {
+                        result.Add(recipeNumber);
+                    }
+                }
+            }
+
+            if (result.Count == 0)
+            {
+                result.Add(1);
+            }
+
+            return result;
+        }
+
+        private static bool TryReadRecipeNumber(string layoutPath, out int recipeNumber)
+        {
+            recipeNumber = 0;
+            try
+            {
+                if (!File.Exists(layoutPath))
+                {
+                    return false;
+                }
+
+                using var document = JsonDocument.Parse(File.ReadAllText(layoutPath));
+                if (document.RootElement.TryGetProperty(nameof(MasterLayout.RecipeNumber), out var value)
+                    && value.ValueKind == JsonValueKind.Number
+                    && value.TryGetInt32(out var parsed)
+                    && parsed > 0)
+                {
+                    recipeNumber = parsed;
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+
+            return false;
+        }
+
         private static void CopyDirectory(string sourceDir, string destinationDir)
         {
             if (string.Equals(sourceDir, destinationDir, StringComparison.OrdinalIgnoreCase))
@@ -4949,25 +5564,12 @@ namespace BrakeDiscInspector_GUI_ROI
 
             _dataRoot ??= EnsureDataRoot();
 
-            var roisRoot = RecipePathHelper.GetDatasetFolder(GetCurrentLayoutName());
-            Directory.CreateDirectory(roisRoot);
-
             foreach (var roi in _layout.InspectionRois)
             {
-                var folderName = MapRoiIdToFolder(roi.ModelKey);
-                var roiDir = Path.Combine(roisRoot, folderName);
-                Directory.CreateDirectory(roiDir);
-                Directory.CreateDirectory(Path.Combine(roiDir, "ok"));
-                Directory.CreateDirectory(Path.Combine(roiDir, "ng"));
-                Directory.CreateDirectory(Path.Combine(roiDir, "Model"));
-
-                var current = DatasetPathHelper.NormalizeDatasetPath(roi.DatasetPath);
-                var expected = DatasetPathHelper.NormalizeDatasetPath(roiDir);
-                if (!string.IsNullOrWhiteSpace(expected)
-                    && !string.Equals(current, expected, StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrWhiteSpace(roi.DatasetPath))
                 {
-                    AppendLog($"[dataset:path] realign ROI '{roi.ModelKey}' path '{roi.DatasetPath}' -> '{roiDir}' (layout='{GetCurrentLayoutName()}')");
-                    roi.DatasetPath = roiDir;
+                    AppendLog($"[dataset:path] cleared legacy ROI '{roi.ModelKey}' path '{roi.DatasetPath}' (layout='{GetCurrentLayoutName()}')");
+                    roi.DatasetPath = string.Empty;
                 }
             }
         }
@@ -4975,53 +5577,12 @@ namespace BrakeDiscInspector_GUI_ROI
         private string GetInspectionModelFolder(int inspectionIndex, string? roiId = null)
         {
             _dataRoot ??= EnsureDataRoot();
-
-            var roiFromVm = _workflowViewModel?.InspectionRois?.FirstOrDefault(r => r.Index == inspectionIndex);
-            var datasetPath = DatasetPathHelper.NormalizeDatasetPath(roiFromVm?.DatasetPath);
-
-            if (!string.IsNullOrWhiteSpace(datasetPath))
-            {
-                var modelDir = Path.Combine(datasetPath, "Model");
-                Directory.CreateDirectory(modelDir);
-                return modelDir;
-            }
-
-            var layoutName = _workflowViewModel?.CurrentLayoutName ?? GetCurrentLayoutName();
-
-            int clamped = Math.Max(1, Math.Min(4, inspectionIndex));
-            var roisRoot = RecipePathHelper.GetDatasetFolder(layoutName);
-            Directory.CreateDirectory(roisRoot);
-
-            var folderName = MapRoiIdToFolder(string.IsNullOrWhiteSpace(roiId) ? $"inspection-{clamped}" : roiId);
-            var roiDir = Path.Combine(roisRoot, folderName, "Model");
-            Directory.CreateDirectory(roiDir);
-            return roiDir;
+            return string.Empty;
         }
 
         private string? ResolveInspectionModelDirectory(InspectionRoiConfig roi)
         {
-            if (roi == null)
-            {
-                return null;
-            }
-
-            var datasetPath = DatasetPathHelper.NormalizeDatasetPath(roi.DatasetPath);
-            if (!string.IsNullOrWhiteSpace(datasetPath))
-            {
-                var modelDir = Path.Combine(datasetPath, "Model");
-                try
-                {
-                    Directory.CreateDirectory(modelDir);
-                }
-                catch (Exception ex)
-                {
-                    AppendLog($"[model] failed to ensure model dir '{modelDir}': {ex.Message}");
-                }
-
-                return modelDir;
-            }
-
-            return GetInspectionModelFolder(roi.Index, roi.ModelKey);
+            return null;
         }
 
         private void ShowBusy(string title)
@@ -5080,6 +5641,7 @@ namespace BrakeDiscInspector_GUI_ROI
             try
             {
                 _currentLayoutFilePath ??= MasterLayoutManager.GetDefaultPath(_preset);
+                EnsureLayoutMetadataDefaults();
                 _dataRoot = EnsureDataRoot();
 
                 var backendClient = new Workflow.BackendClient();
@@ -5121,6 +5683,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     toggleEditSaveMasterRoiAsync: ToggleEditSaveMasterRoiFromWorkflowAsync,
                     removeMasterRoiAsync: RemoveMasterRoiFromWorkflowAsync,
                     canEditMasterRoi: CanEditMasterRoiFromWorkflow,
+                    importInspectionRoiFromDatasetAsync: ImportInspectionRoiFromDatasetAsync,
                     showSnackbar: Snack,
                     showBusyDialog: ShowBusy,
                     updateBusyProgress: UpdateBusy,
@@ -5381,7 +5944,7 @@ namespace BrakeDiscInspector_GUI_ROI
             if (CanvasROI == null)
                 return;
 
-            foreach (var shape in CanvasROI.Children.OfType<Shape>())
+            foreach (var shape in CanvasROI.Children.OfType<Shape>().ToList())
             {
                 if (shape.Tag is not RoiModel roi)
                     continue;
@@ -5390,15 +5953,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 if (visible)
                 {
                     shape.Visibility = Visibility.Visible;
-
-                    if (_roiLabels.TryGetValue(shape, out var label) && label != null)
-                    {
-                        if (!CanvasROI.Children.Contains(label))
-                        {
-                            CanvasROI.Children.Add(label);
-                        }
-                        label.Visibility = Visibility.Visible;
-                    }
+                    SetRoiAuxiliaryVisibility(shape, roi, Visibility.Visible);
 
                     bool allowEditing = !roi.IsFrozen && ShouldEnableRoiEditing(roi.Role, roi);
                     if (allowEditing)
@@ -5413,24 +5968,37 @@ namespace BrakeDiscInspector_GUI_ROI
                 else
                 {
                     shape.Visibility = Visibility.Collapsed;
-
-                    if (shape.Tag is RoiModel hiddenRoi)
-                    {
-                        var roiId = hiddenRoi.Id ?? hiddenRoi.Role.ToString();
-                        OverlayCleanup.RemoveForRoi(CanvasROI, shape, roiId);
-                        _roiLabels.Remove(shape);
-                    }
-                    else if (_roiLabels.TryGetValue(shape, out var label) && label != null)
-                    {
-                        label.Visibility = Visibility.Collapsed;
-                        if (CanvasROI.Children.Contains(label))
-                        {
-                            CanvasROI.Children.Remove(label);
-                        }
-                        _roiLabels.Remove(shape);
-                        RemoveRoiAdorners(shape);
-                    }
+                    SetRoiAuxiliaryVisibility(shape, roi, Visibility.Collapsed);
+                    RemoveRoiAdorners(shape);
                 }
+            }
+        }
+
+        private void SetRoiAuxiliaryVisibility(Shape shape, RoiModel roi, Visibility visibility)
+        {
+            if (CanvasROI == null)
+                return;
+
+            if (_roiLabels.TryGetValue(shape, out var label) && label != null)
+            {
+                if (visibility == Visibility.Visible && !CanvasROI.Children.Contains(label))
+                {
+                    CanvasROI.Children.Add(label);
+                    Panel.SetZIndex(label, int.MaxValue);
+                }
+
+                label.Visibility = visibility;
+            }
+
+            var overlayTag = BuildOverlayTag(roi);
+            var taggedElements = CanvasROI.Children
+                .OfType<FrameworkElement>()
+                .Where(fe => !ReferenceEquals(fe, shape) && Equals(fe.Tag, overlayTag))
+                .ToList();
+
+            foreach (var element in taggedElements)
+            {
+                element.Visibility = visibility;
             }
         }
 
@@ -5991,7 +6559,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
             if (dialog.ShowDialog() == Forms.DialogResult.OK && Directory.Exists(dialog.SelectedPath))
             {
-                await LoadThumbnailFolderAsync(dialog.SelectedPath);
+                await LoadThumbnailFolderAsync(dialog.SelectedPath, persistToLayout: true);
             }
         }
 
@@ -6014,12 +6582,24 @@ namespace BrakeDiscInspector_GUI_ROI
             return Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         }
 
-        private async Task LoadThumbnailFolderAsync(string folderPath)
+        private async Task LoadThumbnailFolderAsync(string folderPath, bool persistToLayout = false)
         {
             if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
             {
                 MessageBox.Show("No se pudo abrir la carpeta de imagenes.");
                 return;
+            }
+
+            _thumbnailFolderPath = folderPath;
+            OnPropertyChanged(nameof(ThumbnailFolderDisplay));
+            if (_layout != null)
+            {
+                _layout.SamplesFolder = folderPath;
+            }
+
+            if (persistToLayout)
+            {
+                TrySaveLayoutGuarded("[layout]", "samples folder changed", requireMasters: false, out _);
             }
 
             IsThumbnailCollectionLoading = true;
@@ -6029,9 +6609,6 @@ namespace BrakeDiscInspector_GUI_ROI
             try
             {
                 var result = await Task.Run(() => LoadThumbnailItems(folderPath));
-
-                _thumbnailFolderPath = folderPath;
-                OnPropertyChanged(nameof(ThumbnailFolderDisplay));
 
                 _updatingThumbnailSelection = true;
                 try
@@ -6107,6 +6684,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
                 bitmap.DecodePixelWidth = 144;
                 bitmap.UriSource = new Uri(filePath);
                 bitmap.EndInit();
@@ -6194,6 +6772,172 @@ namespace BrakeDiscInspector_GUI_ROI
         private void CanvasFit_Click(object sender, RoutedEventArgs e)
         {
             ResetCanvasViewport();
+        }
+
+        private void CanvasHud_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left || IsInsideCanvasHudInteractiveControl(e.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+
+            if (sender is not FrameworkElement hud)
+            {
+                return;
+            }
+
+            var transform = EnsureCanvasHudDragTransform(hud);
+            var reference = CanvasShell ?? ViewerHost;
+            if (reference == null)
+            {
+                return;
+            }
+
+            _draggedCanvasHud = hud;
+            _canvasHudDragStartPoint = e.GetPosition(reference);
+            _canvasHudDragStartX = transform.X;
+            _canvasHudDragStartY = transform.Y;
+
+            try
+            {
+                var topLeft = hud.TranslatePoint(new System.Windows.Point(0, 0), reference);
+                _canvasHudDragBaseLeft = topLeft.X - transform.X;
+                _canvasHudDragBaseTop = topLeft.Y - transform.Y;
+            }
+            catch
+            {
+                _canvasHudDragBaseLeft = 0;
+                _canvasHudDragBaseTop = 0;
+            }
+
+            _isCanvasHudDragging = true;
+            hud.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void CanvasHud_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_isCanvasHudDragging || _draggedCanvasHud == null || e.LeftButton != MouseButtonState.Pressed)
+            {
+                return;
+            }
+
+            var reference = CanvasShell ?? ViewerHost;
+            if (reference == null)
+            {
+                return;
+            }
+
+            var current = e.GetPosition(reference);
+            var targetX = _canvasHudDragStartX + current.X - _canvasHudDragStartPoint.X;
+            var targetY = _canvasHudDragStartY + current.Y - _canvasHudDragStartPoint.Y;
+            var clamped = ClampCanvasHudOffset(_draggedCanvasHud, targetX, targetY);
+            var transform = EnsureCanvasHudDragTransform(_draggedCanvasHud);
+            transform.X = clamped.X;
+            transform.Y = clamped.Y;
+            e.Handled = true;
+        }
+
+        private void CanvasHud_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_isCanvasHudDragging)
+            {
+                return;
+            }
+
+            StopCanvasHudDrag();
+            e.Handled = true;
+        }
+
+        private void CanvasHud_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            if (ReferenceEquals(sender, _draggedCanvasHud))
+            {
+                StopCanvasHudDrag();
+            }
+        }
+
+        private void StopCanvasHudDrag()
+        {
+            _isCanvasHudDragging = false;
+            if (_draggedCanvasHud?.IsMouseCaptured == true)
+            {
+                _draggedCanvasHud.ReleaseMouseCapture();
+            }
+
+            _draggedCanvasHud = null;
+        }
+
+        private static TranslateTransform EnsureCanvasHudDragTransform(FrameworkElement hud)
+        {
+            if (hud.RenderTransform is TranslateTransform current)
+            {
+                return current;
+            }
+
+            var transform = new TranslateTransform();
+            hud.RenderTransform = transform;
+
+            return transform;
+        }
+
+        private System.Windows.Point ClampCanvasHudOffset(FrameworkElement hud, double x, double y)
+        {
+            var shell = CanvasShell ?? ViewerHost;
+            if (shell == null || shell.ActualWidth <= 0 || shell.ActualHeight <= 0)
+            {
+                return new System.Windows.Point(x, y);
+            }
+
+            const double padding = 8.0;
+            var (scaleX, scaleY) = GetHudLayoutScale(hud);
+            var hudWidth = Math.Max(1.0, hud.ActualWidth * scaleX);
+            var hudHeight = Math.Max(1.0, hud.ActualHeight * scaleY);
+            var minX = padding - _canvasHudDragBaseLeft;
+            var maxX = shell.ActualWidth - hudWidth - padding - _canvasHudDragBaseLeft;
+            var minY = padding - _canvasHudDragBaseTop;
+            var maxY = shell.ActualHeight - hudHeight - padding - _canvasHudDragBaseTop;
+
+            if (maxX < minX)
+            {
+                (minX, maxX) = (maxX, minX);
+            }
+
+            if (maxY < minY)
+            {
+                (minY, maxY) = (maxY, minY);
+            }
+
+            return new System.Windows.Point(Math.Clamp(x, minX, maxX), Math.Clamp(y, minY, maxY));
+        }
+
+        private static (double scaleX, double scaleY) GetHudLayoutScale(FrameworkElement hud)
+        {
+            return hud.LayoutTransform is ScaleTransform scale
+                ? (Math.Max(0.01, scale.ScaleX), Math.Max(0.01, scale.ScaleY))
+                : (1.0, 1.0);
+        }
+
+        private static bool IsInsideCanvasHudInteractiveControl(DependencyObject? source)
+        {
+            while (source != null)
+            {
+                if (source is ButtonBase
+                    || source is Slider
+                    || source is Thumb
+                    || source is TextBoxBase
+                    || source is ComboBox
+                    || source is ScrollBar)
+                {
+                    return true;
+                }
+
+                source = source is Visual || source is Visual3D
+                    ? VisualTreeHelper.GetParent(source)
+                    : LogicalTreeHelper.GetParent(source);
+            }
+
+            return false;
         }
 
         private void CanvasShell_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -6332,6 +7076,11 @@ namespace BrakeDiscInspector_GUI_ROI
             _currentImagePathWin = path;
             _currentImagePathBackend = path;
             _currentImagePath = _currentImagePathWin;
+            _diskStatusErrorOverrideActive = false;
+            if (DiskStatusHUD != null)
+            {
+                DiskStatusHUD.Visibility = Visibility.Collapsed;
+            }
 
             ViewModel?.BeginManualInspection(path);
 
@@ -6423,7 +7172,14 @@ namespace BrakeDiscInspector_GUI_ROI
                     try
                     {
                         LogDebug("[auto-analyze] ImageLoaded → AnalyzeMaster()");
-                        await AnalyzeMastersAsync(showFailureDialog: false);
+                        var mastersOk = await AnalyzeMastersAsync(showFailureDialog: false);
+                        if (!mastersOk)
+                        {
+                            AppendLog("[auto-analyze] stopped: master detection failed; enabled ROI inspection skipped.");
+                            LogDebug("[auto-analyze] stopped: master detection failed; keeping Err state.");
+                            return;
+                        }
+
                         ScheduleSyncOverlay(force: true, reason: "AutoAnalyzeAfterImageLoad");
                         await AutoEvaluateEnabledRoisAfterImageLoadAsync();
                     }
@@ -6612,15 +7368,15 @@ namespace BrakeDiscInspector_GUI_ROI
             if (CanvasROI == null)
                 return;
 
+            RemoveRoiLabel(shape);
+
             if (shape.Tag is RoiModel roiModel)
             {
                 var roiId = roiModel.Id ?? roiModel.Role.ToString();
                 OverlayCleanup.RemoveForRoi(CanvasROI, shape, roiId);
-                _roiLabels.Remove(shape);
             }
             else
             {
-                RemoveRoiLabel(shape);
                 RemoveRoiAdorners(shape);
             }
 
@@ -6666,6 +7422,17 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void ClearBatchOverlayMarks()
         {
+            ClearBatchHeatmapVisuals();
+
+            if (_batchInfoOverlay != null)
+            {
+                _batchInfoOverlay.Text = string.Empty;
+                _batchInfoOverlay.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void ClearBatchHeatmapVisuals()
+        {
             if (BatchRoiOutline != null)
             {
                 BatchRoiOutline.Visibility = Visibility.Collapsed;
@@ -6677,10 +7444,10 @@ namespace BrakeDiscInspector_GUI_ROI
                 HeatmapImage.Visibility = Visibility.Collapsed;
             }
 
-            if (_batchInfoOverlay != null)
+            foreach (var image in _batchHeatmapImagesByRoi.Values)
             {
-                _batchInfoOverlay.Text = string.Empty;
-                _batchInfoOverlay.Visibility = Visibility.Collapsed;
+                image.Source = null;
+                image.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -7088,6 +7855,16 @@ namespace BrakeDiscInspector_GUI_ROI
                     ApplyStyledLabelColors(_label, accent, finalText);
                 }
 
+                _label.Tag = BuildOverlayTag(canvasRoi);
+                foreach (var stale in _roiLabels
+                    .Where(kv => ReferenceEquals(kv.Value, _label) && !ReferenceEquals(kv.Key, shape))
+                    .Select(kv => kv.Key)
+                    .ToList())
+                {
+                    _roiLabels.Remove(stale);
+                }
+                _roiLabels[shape] = _label;
+
                 // Place label next to the ROI shape (may defer via Dispatcher if geometry not ready)
                 UpdateRoiLabelPosition(shape);
 
@@ -7290,6 +8067,138 @@ namespace BrakeDiscInspector_GUI_ROI
         }
 
 
+        private static string BuildHeatmapOverlayKey(RoiModel roi)
+        {
+            if (roi == null)
+            {
+                return "roi:<null>";
+            }
+
+            string id = !string.IsNullOrWhiteSpace(roi.Id)
+                ? roi.Id
+                : !string.IsNullOrWhiteSpace(roi.Label)
+                    ? roi.Label
+                    : FormattableString.Invariant($"{roi.X:0.###}:{roi.Y:0.###}:{roi.Width:0.###}:{roi.Height:0.###}:{roi.CX:0.###}:{roi.CY:0.###}:{roi.R:0.###}");
+
+            return $"{roi.Role}:{id}";
+        }
+
+        private bool ShouldShowHeatmapEntries()
+        {
+            return _chkHeatmap?.IsChecked != false;
+        }
+
+        private void SetHeatmapOverlayEntriesVisibility(Visibility visibility)
+        {
+            foreach (var entry in _heatmapOverlayEntries.Values)
+            {
+                entry.Image.Visibility = visibility;
+            }
+        }
+
+        private HeatmapOverlayEntry? EnsureHeatmapOverlayEntry(string key)
+        {
+            if (_heatmapOverlayEntries.TryGetValue(key, out var existing))
+            {
+                return existing;
+            }
+
+            if (CanvasContentHost == null)
+            {
+                return null;
+            }
+
+            var image = new System.Windows.Controls.Image
+            {
+                IsHitTestVisible = false,
+                Stretch = Stretch.Fill,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                SnapsToDevicePixels = true,
+                Visibility = Visibility.Collapsed,
+                Opacity = _heatmapOverlayOpacity,
+                UseLayoutRounding = true
+            };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            Panel.SetZIndex(image, 1);
+            CanvasContentHost.Children.Add(image);
+
+            var entry = new HeatmapOverlayEntry(image);
+            _heatmapOverlayEntries[key] = entry;
+            return entry;
+        }
+
+        private void RemoveHeatmapOverlayEntryControls()
+        {
+            foreach (var entry in _heatmapOverlayEntries.Values)
+            {
+                try
+                {
+                    var parent = VisualTreeHelper.GetParent(entry.Image) as Panel;
+                    parent?.Children.Remove(entry.Image);
+                }
+                catch
+                {
+                    // Ignore visual tree cleanup failures.
+                }
+            }
+
+            _heatmapOverlayEntries.Clear();
+        }
+
+        private void SetHeatmapOverlayEntryFromBitmapSource(RoiModel roi, BitmapSource source, double opacity)
+        {
+            var (gray, width, height) = ExtractHeatmapGrayFromBitmapSource(source);
+            if (gray == null || width <= 0 || height <= 0)
+            {
+                return;
+            }
+
+            SetHeatmapOverlayEntryFromGray(roi, gray, width, height, opacity);
+        }
+
+        private void SetHeatmapOverlayEntryFromGray(RoiModel roi, byte[] gray, int width, int height, double opacity)
+        {
+            if (roi == null || gray == null || gray.Length == 0 || width <= 0 || height <= 0 || !_lastIsNg)
+            {
+                return;
+            }
+
+            var heatmapRoi = HeatmapRoiModel.From(roi);
+            if (heatmapRoi == null)
+            {
+                return;
+            }
+
+            string key = BuildHeatmapOverlayKey(heatmapRoi);
+            var entry = EnsureHeatmapOverlayEntry(key);
+            if (entry == null)
+            {
+                return;
+            }
+
+            entry.Roi = heatmapRoi;
+            entry.Gray = gray.ToArray();
+            entry.Width = width;
+            entry.Height = height;
+            entry.Bitmap = BuildRedHeatmapBitmap(entry.Gray, width, height);
+            entry.Image.Source = entry.Bitmap;
+            entry.Image.Opacity = Math.Clamp(opacity, 0.0, 1.0);
+            entry.Image.Visibility = ShouldShowHeatmapEntries() ? Visibility.Visible : Visibility.Collapsed;
+
+            _lastHeatmapRoi = heatmapRoi;
+            _lastHeatmapGray = entry.Gray;
+            _lastHeatmapW = width;
+            _lastHeatmapH = height;
+            _lastHeatmapBmp = entry.Bitmap;
+
+            if (HeatmapOverlay != null)
+            {
+                HeatmapOverlay.Source = null;
+                HeatmapOverlay.Visibility = Visibility.Collapsed;
+            }
+        }
+
         private void UpdateHeatmapOverlayLayoutAndClip()
         {
             LogHeatmap("---- UpdateHeatmapOverlayLayoutAndClip: BEGIN ----");
@@ -7301,7 +8210,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 return;
             }
 
-            if (_lastHeatmapBmp == null || _lastHeatmapRoi == null)
+            if (_heatmapOverlayEntries.Count == 0 && (_lastHeatmapBmp == null || _lastHeatmapRoi == null))
             {
                 LogHeatmap("No heatmap or ROI to overlay.");
                 HeatmapOverlay.Source = null;
@@ -7336,6 +8245,46 @@ namespace BrakeDiscInspector_GUI_ROI
 
             var effectiveAnalyze = GetEffectiveAnalyzeOptions();
             bool disableRotation = effectiveAnalyze.DisableRot;
+
+            if (_heatmapOverlayEntries.Count > 0)
+            {
+                if (HeatmapOverlay != null)
+                {
+                    HeatmapOverlay.Source = null;
+                    HeatmapOverlay.Visibility = Visibility.Collapsed;
+                }
+
+                foreach (var entry in _heatmapOverlayEntries.Values.ToList())
+                {
+                    if (entry.Roi == null || entry.Bitmap == null)
+                    {
+                        entry.Image.Visibility = Visibility.Collapsed;
+                        continue;
+                    }
+
+                    entry.Image.Source = entry.Bitmap;
+                    var rcEntry = HeatmapOverlayHelper.UpdateHeatmapOverlay(
+                        entry.Image,
+                        CanvasROI,
+                        disp,
+                        imgW,
+                        imgH,
+                        entry.Roi,
+                        _heatmapOverlayOpacity,
+                        disableRotation,
+                        skipClip: false,
+                        "EvaluateAll",
+                        LogHeatmap);
+
+                    entry.Image.Visibility = rcEntry != null && ShouldShowHeatmapEntries()
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+                }
+
+                LogHeatmap($"Placed heatmap overlays: {_heatmapOverlayEntries.Count}");
+                LogHeatmap("---- UpdateHeatmapOverlayLayoutAndClip: END ----");
+                return;
+            }
 
             // 3) Build Clip in OVERLAY-LOCAL coordinates (0..Width, 0..Height)
             //    Determine shape ratios from ROI model
@@ -7503,20 +8452,7 @@ namespace BrakeDiscInspector_GUI_ROI
             double? threshold = null;
             if (_workflowViewModel?.SelectedInspectionRoi is InspectionRoiConfig selected)
             {
-                threshold = selected.CalibratedThreshold ?? selected.ThresholdDefault;
-            }
-
-            if (_workflowViewModel != null)
-            {
-                double local = _workflowViewModel.LocalThreshold;
-                if (local > 0)
-                {
-                    threshold = local;
-                }
-                else if (_workflowViewModel.InferenceThreshold.HasValue)
-                {
-                    threshold = _workflowViewModel.InferenceThreshold.Value;
-                }
+                threshold = ResolveInspectionThreshold(selected);
             }
 
             _lastIsNg = threshold.HasValue && score.Value >= threshold.Value;
@@ -7849,9 +8785,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    ClearHeatmapOverlay();
-                    UpdateLastInferenceClassification();
                     _lastHeatmapRoi = HeatmapRoiModel.From(export.RoiImage.Clone());
+                    _lastIsNg = true;
                     _heatmapOverlayOpacity = Math.Clamp(opacity, 0.0, 1.0);
                     EnterAnalysisView();
                     WireExistingHeatmapControls();
@@ -7872,23 +8807,11 @@ namespace BrakeDiscInspector_GUI_ROI
                         _lblHeatmapScale.Text = "Heatmap Scale: 1.00";
                     }
 
-                    CacheHeatmapGrayFromBitmapSource(heatmapSource);
-
-                    if (!_lastIsNg)
-                    {
-                        ClearHeatmapOverlay();
-                        return;
-                    }
-                    RebuildHeatmapOverlayFromCache();
-                    if (HeatmapOverlay != null)
-                    {
-                        HeatmapOverlay.Visibility = Visibility.Visible;
-                        HeatmapOverlay.Opacity = _heatmapOverlayOpacity;
-                    }
+                    SetHeatmapOverlayEntryFromBitmapSource(export.RoiImage.Clone(), heatmapSource, _heatmapOverlayOpacity);
 
                     UpdateHeatmapOverlayLayoutAndClip();
 
-                    _heatmapOverlayOpacity = HeatmapOverlay?.Opacity ?? _heatmapOverlayOpacity;
+                    _heatmapOverlayOpacity = Math.Clamp(_heatmapOverlayOpacity, 0.0, 1.0);
                     LogDebug("[Eval] Heatmap overlay rebuilt and shown.");
                 }, DispatcherPriority.Render);
             }
@@ -7908,29 +8831,284 @@ namespace BrakeDiscInspector_GUI_ROI
 
             if (ok == null)
             {
+                _diskStatusErrorOverrideActive = false;
                 DiskStatusHUD.Visibility = Visibility.Collapsed;
+                UpdateDiskStatusDetails(null);
+                UpdateRoiScoreHud();
                 return;
             }
 
+            if (_diskStatusErrorOverrideActive)
+            {
+                return;
+            }
+
+            UpdateGlobalBadge(ok.Value ? DiskStatusBadgeState.Ok : DiskStatusBadgeState.Ng);
+        }
+
+        private void UpdateGlobalBadge(DiskStatusBadgeState state)
+        {
+            if (DiskStatusHUD == null || DiskStatusText == null)
+            {
+                return;
+            }
+
+            _diskStatusErrorOverrideActive = state == DiskStatusBadgeState.Error;
             DiskStatusHUD.Visibility = Visibility.Visible;
-            if (ok.Value)
+            var detailForeground = Brushes.White;
+            switch (state)
             {
-                DiskStatusText.Text = "OK";
-                DiskStatusText.Foreground = Brushes.White;
-                if (DiskStatusPanel != null)
-                {
-                    DiskStatusPanel.Background = (Brush)new BrushConverter().ConvertFromString("#2ECC71");
-                }
+                case DiskStatusBadgeState.Ok:
+                    DiskStatusText.Text = "OK";
+                    DiskStatusText.Foreground = Brushes.White;
+                    if (DiskStatusPanel != null)
+                    {
+                        DiskStatusPanel.Background = (Brush)new BrushConverter().ConvertFromString("#2ECC71");
+                    }
+                    break;
+
+                case DiskStatusBadgeState.Ng:
+                    DiskStatusText.Text = "NG";
+                    DiskStatusText.Foreground = Brushes.White;
+                    if (DiskStatusPanel != null)
+                    {
+                        DiskStatusPanel.Background = Brushes.Red;
+                    }
+                    break;
+
+                case DiskStatusBadgeState.Error:
+                    DiskStatusText.Text = "Err";
+                    DiskStatusText.Foreground = Brushes.Black;
+                    detailForeground = Brushes.Black;
+                    if (DiskStatusPanel != null)
+                    {
+                        DiskStatusPanel.Background = (Brush)new BrushConverter().ConvertFromString("#FFD400");
+                    }
+                    break;
             }
-            else
+
+            if (DiskStatusDetailsText != null)
             {
-                DiskStatusText.Text = "NG";
-                DiskStatusText.Foreground = Brushes.White;
-                if (DiskStatusPanel != null)
-                {
-                    DiskStatusPanel.Background = Brushes.Red;
-                }
+                DiskStatusDetailsText.Foreground = detailForeground;
             }
+
+            UpdateDiskStatusDetails(null);
+            UpdateRoiScoreHud();
+        }
+
+        private void UpdateDiskStatusDetails(string? text)
+        {
+            if (DiskStatusDetailsText == null)
+            {
+                return;
+            }
+
+            DiskStatusDetailsText.Text = text ?? string.Empty;
+            DiskStatusDetailsText.Visibility = string.IsNullOrWhiteSpace(text)
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
+
+        private string BuildDiskStatusDetailsText()
+        {
+            string BuildLine(int index)
+            {
+                var roi = ViewModel?.InspectionRois?
+                    .FirstOrDefault(r => r != null && r.Index == index);
+
+                var threshold = ResolveInspectionThreshold(roi);
+                var score = roi?.LastScore;
+
+                return FormattableString.Invariant(
+                    $"ROI {index} THR {FormatBadgeMetric(threshold)}  SCR {FormatBadgeMetric(score)}");
+            }
+
+            return $"{BuildLine(1)}\n{BuildLine(2)}";
+        }
+
+        private double? ResolveInspectionThreshold(InspectionRoiConfig? roi)
+        {
+            if (roi == null)
+            {
+                return null;
+            }
+
+            if (roi.UseThresholdOverride && roi.ThresholdDefault > 0)
+            {
+                return roi.ThresholdDefault;
+            }
+
+            if (roi.CalibratedThreshold is double calibrated && calibrated > 0)
+            {
+                return calibrated;
+            }
+
+            return null;
+        }
+
+        private static string FormatBadgeMetric(double? value)
+        {
+            if (!value.HasValue || double.IsNaN(value.Value) || double.IsInfinity(value.Value))
+            {
+                return "--";
+            }
+
+            return value.Value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private void UpdateRoiScoreHud()
+        {
+            if (RoiScoreHudOverlay == null || RoiScoreHudStack == null)
+            {
+                return;
+            }
+
+            RoiScoreHudStack.Children.Clear();
+
+            var rois = ViewModel?.InspectionRois;
+            if (!IsImageLoaded || rois == null || rois.Count == 0)
+            {
+                RoiScoreHudOverlay.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            RoiScoreHudStack.Children.Add(new TextBlock
+            {
+                Text = "ROI SCORES",
+                Foreground = Brushes.Black,
+                FontFamily = new FontFamily("Calibri"),
+                FontSize = _isPresentationCompactLayout ? 10.5 : 13,
+                FontWeight = FontWeights.Black,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 0, 7)
+            });
+
+            for (var index = 1; index <= 4; index++)
+            {
+                var roi = rois.FirstOrDefault(r => r != null && r.Index == index);
+                RoiScoreHudStack.Children.Add(CreateRoiScoreRow(index, roi));
+            }
+
+            RoiScoreHudOverlay.Visibility = Visibility.Visible;
+        }
+
+        private FrameworkElement CreateRoiScoreRow(int index, InspectionRoiConfig? roi)
+        {
+            var threshold = ResolveInspectionThreshold(roi);
+            var score = roi?.LastScore;
+            var hasThreshold = threshold.HasValue
+                && !double.IsNaN(threshold.Value)
+                && !double.IsInfinity(threshold.Value);
+            var thresholdClamped = hasThreshold
+                ? Math.Clamp(threshold!.Value, 0.0, 1.0)
+                : 0.0;
+            var hasScore = score.HasValue
+                && !double.IsNaN(score.Value)
+                && !double.IsInfinity(score.Value);
+            var scoreClamped = hasScore
+                ? Math.Clamp(score!.Value, 0.0, 1.0)
+                : 0.0;
+
+            var row = new Grid
+            {
+                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 0, 3) : new Thickness(0, 0, 0, 6),
+                Opacity = roi?.Enabled == false ? 0.55 : 1.0
+            };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_isPresentationCompactLayout ? 32 : 40) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_roiScoreHudBarWidth) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_isPresentationCompactLayout ? 38 : 48) });
+
+            var label = new TextBlock
+            {
+                Text = $"ROI {index}",
+                Foreground = Brushes.Black,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = _isPresentationCompactLayout ? 8.5 : 10,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 4, 0) : new Thickness(0, 0, 6, 0)
+            };
+            Grid.SetColumn(label, 0);
+            row.Children.Add(label);
+
+            var barCanvas = new Canvas
+            {
+                Width = _roiScoreHudBarWidth,
+                Height = _roiScoreHudBarHeight + 6,
+                VerticalAlignment = VerticalAlignment.Center,
+                ClipToBounds = false
+            };
+
+            var fillGrid = new Grid();
+            var greenWidth = hasThreshold ? thresholdClamped : 0.0;
+            var redWidth = hasThreshold ? Math.Max(0.0, 1.0 - thresholdClamped) : 1.0;
+            fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(greenWidth, GridUnitType.Star) });
+            fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(redWidth, GridUnitType.Star) });
+
+            var greenPart = new Border
+            {
+                Background = hasThreshold
+                    ? new SolidColorBrush(Color.FromRgb(0x2E, 0xCC, 0x71))
+                    : new SolidColorBrush(Color.FromArgb(0x70, 0x80, 0x80, 0x80))
+            };
+            var redPart = new Border
+            {
+                Background = hasThreshold
+                    ? new SolidColorBrush(Color.FromRgb(0xE5, 0x3E, 0x3E))
+                    : new SolidColorBrush(Color.FromArgb(0x70, 0x80, 0x80, 0x80))
+            };
+            Grid.SetColumn(greenPart, 0);
+            Grid.SetColumn(redPart, 1);
+            fillGrid.Children.Add(greenPart);
+            fillGrid.Children.Add(redPart);
+
+            var barBorder = new Border
+            {
+                Width = _roiScoreHudBarWidth,
+                Height = _roiScoreHudBarHeight,
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x00, 0x00, 0x00)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Child = fillGrid
+            };
+            Canvas.SetTop(barBorder, 3);
+            barCanvas.Children.Add(barBorder);
+
+            if (hasScore)
+            {
+                var marker = new Rectangle
+                {
+                    Width = _isPresentationCompactLayout ? 2 : 3,
+                    Height = _roiScoreHudBarHeight + 6,
+                    Fill = Brushes.Black,
+                    Stroke = Brushes.White,
+                    StrokeThickness = 0.5
+                };
+                var markerWidth = _isPresentationCompactLayout ? 2.0 : 3.0;
+                Canvas.SetLeft(marker, Math.Clamp((scoreClamped * _roiScoreHudBarWidth) - markerWidth * 0.5, 0.0, _roiScoreHudBarWidth - markerWidth));
+                Canvas.SetTop(marker, 0);
+                barCanvas.Children.Add(marker);
+            }
+
+            Grid.SetColumn(barCanvas, 1);
+            row.Children.Add(barCanvas);
+
+            var value = new TextBlock
+            {
+                Text = hasScore ? score.Value.ToString("0.000", CultureInfo.InvariantCulture) : "--",
+                Foreground = Brushes.Black,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = _isPresentationCompactLayout ? 8.5 : 10,
+                FontWeight = FontWeights.Black,
+                TextAlignment = TextAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = _isPresentationCompactLayout ? new Thickness(4, 0, 0, 0) : new Thickness(6, 0, 0, 0)
+            };
+            Grid.SetColumn(value, 2);
+            row.Children.Add(value);
+
+            return row;
         }
 
         private void ClearHeatmapOverlay()
@@ -7947,6 +9125,7 @@ namespace BrakeDiscInspector_GUI_ROI
             _lastHeatmapW = 0;
             _lastHeatmapH = 0;
             _lastIsNg = false;
+            RemoveHeatmapOverlayEntryControls();
             LogHeatmap("Heatmap Source: <null>");
             UpdateHeatmapOverlayLayoutAndClip();
         }
@@ -7972,51 +9151,81 @@ namespace BrakeDiscInspector_GUI_ROI
                 return;
             }
 
+            var wb = BuildRedHeatmapBitmap(_lastHeatmapGray, _lastHeatmapW, _lastHeatmapH);
+            HeatmapOverlay.Source = wb;
+            _lastHeatmapBmp = wb;
+        }
+
+        private void RebuildAllHeatmapOverlaysFromCache()
+        {
+            foreach (var entry in _heatmapOverlayEntries.Values)
+            {
+                if (entry.Gray == null || entry.Width <= 0 || entry.Height <= 0)
+                {
+                    continue;
+                }
+
+                entry.Bitmap = BuildRedHeatmapBitmap(entry.Gray, entry.Width, entry.Height);
+                entry.Image.Source = entry.Bitmap;
+            }
+
+            UpdateHeatmapOverlayLayoutAndClip();
+        }
+
+        private WriteableBitmap BuildRedHeatmapBitmap(byte[] gray, int width, int height)
+        {
             double denom = Math.Max(0.0001, _heatmapNormMax) * 255.0;
             double gamma = Math.Max(1e-6, _heatmapGamma);
             double gain = _heatmapGain;
 
-            byte[] bgra = new byte[_lastHeatmapW * _lastHeatmapH * 4];
+            byte[] bgra = new byte[width * height * 4];
+            int count = Math.Min(gray.Length, width * height);
             int idx = 0;
-            for (int i = 0; i < _lastHeatmapGray.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                byte value = _lastHeatmapGray[i];
+                byte value = gray[i];
                 byte alpha = 0;
                 if (value > 0)
                 {
                     double t = Math.Clamp(value / denom, 0.0, 1.0);
                     t = Math.Pow(t, 1.0 / gamma);
                     t = Math.Clamp(t * gain, 0.0, 1.0);
-                    if (t >= 0.05)
+
+                    // Non-linear red alpha: weak differences fade out, strong differences pop.
+                    double emphasized = Math.Pow(t, 1.65);
+                    if (emphasized >= 0.015)
                     {
-                        double t2 = (t - 0.05) / 0.95;
-                        alpha = (byte)Math.Round(255.0 * t2);
+                        alpha = (byte)Math.Round(255.0 * Math.Clamp(emphasized, 0.0, 1.0));
                     }
                 }
 
-                bgra[idx++] = 113;
-                bgra[idx++] = 204;
-                bgra[idx++] = 46;
+                bgra[idx++] = 0;
+                bgra[idx++] = 0;
+                bgra[idx++] = 255;
                 bgra[idx++] = alpha;
             }
 
-            var wb = new System.Windows.Media.Imaging.WriteableBitmap(
-                _lastHeatmapW, _lastHeatmapH, 96, 96,
-                System.Windows.Media.PixelFormats.Bgra32, null);
-            wb.WritePixels(new Int32Rect(0, 0, _lastHeatmapW, _lastHeatmapH), bgra, _lastHeatmapW * 4, 0);
+            var wb = new WriteableBitmap(
+                width, height, 96, 96,
+                PixelFormats.Bgra32, null);
+            wb.WritePixels(new Int32Rect(0, 0, width, height), bgra, width * 4, 0);
             wb.Freeze();
-            HeatmapOverlay.Source = wb;
-            _lastHeatmapBmp = wb;
+            return wb;
         }
 
         private void CacheHeatmapGrayFromBitmapSource(BitmapSource src)
         {
+            var (gray, width, height) = ExtractHeatmapGrayFromBitmapSource(src);
+            _lastHeatmapGray = gray;
+            _lastHeatmapW = width;
+            _lastHeatmapH = height;
+        }
+
+        private static (byte[]? Gray, int Width, int Height) ExtractHeatmapGrayFromBitmapSource(BitmapSource src)
+        {
             if (src == null)
             {
-                _lastHeatmapGray = null;
-                _lastHeatmapW = 0;
-                _lastHeatmapH = 0;
-                return;
+                return (null, 0, 0);
             }
 
             int w = src.PixelWidth;
@@ -8046,9 +9255,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 gray = CopyGrayBytes(conv);
             }
 
-            _lastHeatmapGray = gray;
-            _lastHeatmapW = w;
-            _lastHeatmapH = h;
+            return (gray, w, h);
         }
 
         private static byte[] CopyGrayBytes(BitmapSource src)
@@ -8130,7 +9337,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
             var toRemove = CanvasROI.Children
                 .OfType<FrameworkElement>()
-                .Where(el => el.Tag is string tag && tag == ANALYSIS_TAG)
+                .Where(el => el.Tag is string tag && (tag == ANALYSIS_TAG || tag == "AnalysisCross"))
                 .ToList();
 
             foreach (var el in toRemove)
@@ -8298,6 +9505,38 @@ namespace BrakeDiscInspector_GUI_ROI
             }
         }
 
+        private void ClearAnalysisCentersForRemovedRoi(RoiRole? role)
+        {
+            if (!role.HasValue)
+            {
+                return;
+            }
+
+            bool changed = false;
+
+            switch (role.Value)
+            {
+                case RoiRole.Master1Pattern:
+                case RoiRole.Master1Search:
+                    changed = _lastM1CenterPx.HasValue || _lastMidCenterPx.HasValue;
+                    _lastM1CenterPx = null;
+                    _lastMidCenterPx = null;
+                    break;
+
+                case RoiRole.Master2Pattern:
+                case RoiRole.Master2Search:
+                    changed = _lastM2CenterPx.HasValue || _lastMidCenterPx.HasValue;
+                    _lastM2CenterPx = null;
+                    _lastMidCenterPx = null;
+                    break;
+            }
+
+            if (changed)
+            {
+                RedrawAnalysisCrosses();
+            }
+        }
+
         private void EnterAnalysisView()
         {
             if (!Dispatcher.CheckAccess())
@@ -8407,10 +9646,10 @@ namespace BrakeDiscInspector_GUI_ROI
             {
                 Text = "OBJECT VISIBILITY",
                 Foreground = Brushes.Black,
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 11,
+                FontFamily = new FontFamily("Calibri"),
+                FontSize = _isPresentationCompactLayout ? 9.5 : 11,
                 FontWeight = FontWeights.Black,
-                Margin = new Thickness(2, 0, 2, 8),
+                Margin = _isPresentationCompactLayout ? new Thickness(1, 0, 1, 3) : new Thickness(2, 0, 2, 4),
                 TextAlignment = TextAlignment.Center
             });
 
@@ -8593,16 +9832,19 @@ namespace BrakeDiscInspector_GUI_ROI
                 Text = label,
                 Foreground = Brushes.Black,
                 FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 12,
+                FontSize = _isPresentationCompactLayout ? 8.2 : 8.5,
                 FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 0, 12, 0),
+                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 4, 0) : new Thickness(0, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                TextWrapping = TextWrapping.Wrap
+                LineHeight = _isPresentationCompactLayout ? 9.5 : 9,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
 
             var toggle = CreateHudVisibilityToggle(isVisible);
             var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 120 });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = _isPresentationCompactLayout ? 66 : 94 });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.Children.Add(text);
             Grid.SetColumn(toggle, 1);
@@ -8611,15 +9853,15 @@ namespace BrakeDiscInspector_GUI_ROI
             var border = new Border
             {
                 CornerRadius = new CornerRadius(4),
-                Background = new SolidColorBrush(Color.FromArgb(0x4D, 0xFF, 0xFF, 0xFF)),
+                Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
                 BorderBrush = isVisible ? Brushes.Black : Brushes.DimGray,
-                BorderThickness = new Thickness(1.5),
-                Margin = new Thickness(0, 0, 0, 6),
-                Padding = new Thickness(8, 5, 8, 5),
+                BorderThickness = new Thickness(1),
+                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 0, 2) : new Thickness(0, 0, 0, 1),
+                Padding = _isPresentationCompactLayout ? new Thickness(4, 1, 4, 1) : new Thickness(6, 0, 6, 0),
                 Child = row,
                 Cursor = Cursors.Hand,
-                MinWidth = 180,
-                MaxWidth = 240
+                MinWidth = _isPresentationCompactLayout ? 104 : 145,
+                MaxWidth = _isPresentationCompactLayout ? 128 : 177
             };
 
             void Apply(bool now)
@@ -8648,8 +9890,8 @@ namespace BrakeDiscInspector_GUI_ROI
         {
             var toggle = new ToggleButton
             {
-                Width = 46,
-                Height = 24,
+                Width = _isPresentationCompactLayout ? 30 : 30,
+                Height = _isPresentationCompactLayout ? 16 : 11,
                 IsChecked = isVisible,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -9341,6 +10583,113 @@ namespace BrakeDiscInspector_GUI_ROI
             SetInspectionSlotModel(index, roi, updateActive: false);
         }
 
+        private Task ImportInspectionRoiFromDatasetAsync(InspectionRoiConfig config, RoiModel roiFromDataset, CancellationToken ct)
+        {
+            if (config == null)
+            {
+                return Task.CompletedTask;
+            }
+
+            ct.ThrowIfCancellationRequested();
+
+            return Dispatcher.InvokeAsync(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                ApplyImportedInspectionRoiFromDataset(config, roiFromDataset);
+            }).Task;
+        }
+
+        private void ApplyImportedInspectionRoiFromDataset(InspectionRoiConfig config, RoiModel roiFromDataset)
+        {
+            if (_layout == null)
+            {
+                Snack("Load a layout before importing an Inspection ROI.");
+                return;
+            }
+
+            var index = Math.Max(1, Math.Min(4, config.Index));
+            if (index != config.Index)
+            {
+                Snack("Invalid Inspection ROI index.");
+                return;
+            }
+
+            var imported = roiFromDataset.Clone();
+            imported.Role = RoiRole.Inspection;
+            imported.Id = $"Inspection_{index}";
+            imported.Label = string.IsNullOrWhiteSpace(config.Name) ? config.DisplayName : config.Name;
+            imported.IsFrozen = true;
+
+            if (!imported.BaseImgW.HasValue && _imgW > 0)
+            {
+                imported.BaseImgW = _imgW;
+            }
+
+            if (!imported.BaseImgH.HasValue && _imgH > 0)
+            {
+                imported.BaseImgH = _imgH;
+            }
+
+            NormalizeInspectionRoi(imported, index);
+            SetInspectionSlotModel(index, imported, updateActive: false);
+
+            config.Id = imported.Id;
+            config.Shape = imported.Shape;
+            config.Enabled = true;
+            config.BaseImgW = imported.BaseImgW ?? (_imgW > 0 ? _imgW : config.BaseImgW);
+            config.BaseImgH = imported.BaseImgH ?? (_imgH > 0 ? _imgH : config.BaseImgH);
+
+            if (_preset != null)
+            {
+                try
+                {
+                    PresetManager.SaveInspection(_preset, index, imported, line => RoiDiag(line));
+                    PresetManager.Save(_preset);
+                }
+                catch (Exception ex)
+                {
+                    RoiDiag($"[dataset-import] preset-save-error idx={index} ex={ex.Message}");
+                }
+            }
+
+            RefreshInspectionRoiSlots();
+            SetActiveInspectionIndex(index);
+
+            var stored = GetInspectionSlotModel(index);
+            if (stored != null)
+            {
+                SyncCurrentRoiFromInspection(stored);
+            }
+
+            RedrawAllRois();
+            ApplyInspectionInteractionPolicy("import-roi-from-dataset");
+            UpdateRoiHud();
+            SaveImportedInspectionRoiLayout(index);
+
+            RoiDiag(FormattableString.Invariant(
+                $"[dataset-import] applied slot={index} shape={imported.Shape} L={imported.Left:0.###} T={imported.Top:0.###} W={imported.Width:0.###} H={imported.Height:0.###} CX={imported.CX:0.###} CY={imported.CY:0.###} R={imported.R:0.###} Rin={imported.RInner:0.###} angle={imported.AngleDeg:0.###} base=({imported.BaseImgW?.ToString(CultureInfo.InvariantCulture) ?? "null"}x{imported.BaseImgH?.ToString(CultureInfo.InvariantCulture) ?? "null"})"));
+        }
+
+        private void SaveImportedInspectionRoiLayout(int index)
+        {
+            var ok = TrySaveLayoutGuarded(
+                "[dataset-import]",
+                $"import inspection ROI {index} from dataset",
+                requireMasters: false,
+                out var errorMessage);
+
+            if (ok)
+            {
+                UpdateLayoutLoadedState(_layout, _currentLayoutFilePath);
+                RoiDiag($"[dataset-import] layout-save-ok slot={index} path='{_currentLayoutFilePath ?? string.Empty}'");
+                return;
+            }
+
+            var detail = string.IsNullOrWhiteSpace(errorMessage) ? "unknown error" : errorMessage;
+            RoiDiag($"[dataset-import] layout-save-failed slot={index} reason='{detail}'");
+            Snack($"ROI imported, but layout was not saved: {detail}");
+        }
+
         private void BtnRemoveInspection1_Click(object sender, RoutedEventArgs e) => RemoveInspectionRoi(1);
 
         private void BtnRemoveInspection2_Click(object sender, RoutedEventArgs e) => RemoveInspectionRoi(2);
@@ -9708,9 +11057,18 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void WorkflowViewModelOnPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(
+                    new Action(() => WorkflowViewModelOnPropertyChanged(sender, e)),
+                    DispatcherPriority.DataBind);
+                return;
+            }
+
             if (string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.IsImageLoaded), StringComparison.Ordinal))
             {
                 OnPropertyChanged(nameof(IsImageLoaded));
+                UpdateRoiScoreHud();
             }
             else if (string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.SelectedInspectionRoi), StringComparison.Ordinal)
                      || string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.SelectedInspectionShape), StringComparison.Ordinal))
@@ -9723,14 +11081,29 @@ namespace BrakeDiscInspector_GUI_ROI
                     }
 
                     SyncDrawToolFromViewModel();
+                    UpdateRoiScoreHud();
                 });
             }
             else if (string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.BatchHeatmapSource), StringComparison.Ordinal)
+                     || string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.BatchHeatmapRoiIndex), StringComparison.Ordinal)
                      || string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.BatchImageSource), StringComparison.Ordinal)
                      || string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.ActiveInspectionRoiImageRectPx), StringComparison.Ordinal)
                      || string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.CurrentRowIndex), StringComparison.Ordinal)
                      || string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.BatchRowOk), StringComparison.Ordinal))
             {
+                if (string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.BatchImageSource), StringComparison.Ordinal)
+                    || ViewModel?.BatchHeatmapRoiIndex <= 0)
+                {
+                    if (string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.BatchImageSource), StringComparison.Ordinal))
+                    {
+                        ClearBatchOverlayMarks();
+                    }
+                    else
+                    {
+                        ClearBatchHeatmapVisuals();
+                    }
+                }
+
                 RequestBatchHeatmapPlacement($"vm-global:{e.PropertyName}", ViewModel); // CODEX: ensure global VM changes still capture the ROI index at schedule time.
             }
             else if (string.Equals(e.PropertyName, nameof(Workflow.WorkflowViewModel.IsBusy), StringComparison.Ordinal))
@@ -10085,7 +11458,6 @@ namespace BrakeDiscInspector_GUI_ROI
                             || e.PropertyName == nameof(WorkflowViewModel.CanvasRoiActualHeight)
                             || e.PropertyName == nameof(WorkflowViewModel.BaseImagePixelWidth)
                             || e.PropertyName == nameof(WorkflowViewModel.BaseImagePixelHeight)
-                            || e.PropertyName == nameof(WorkflowViewModel.UseCanvasPlacementForBatchHeatmap)
                             || e.PropertyName == nameof(WorkflowViewModel.CurrentRowIndex)
                             || e.PropertyName == nameof(WorkflowViewModel.BatchRowOk))
                         {
@@ -10216,13 +11588,86 @@ namespace BrakeDiscInspector_GUI_ROI
             else
             {
                 vm.BaseImagePixelWidth = 0;
-                vm.BaseImagePixelHeight = 0;
+            vm.BaseImagePixelHeight = 0;
             }
 
             vm.BaseImageActualWidth = BaseImage?.ActualWidth ?? 0.0;
             vm.BaseImageActualHeight = BaseImage?.ActualHeight ?? 0.0;
             vm.CanvasRoiActualWidth = Overlay?.ActualWidth ?? 0.0;
             vm.CanvasRoiActualHeight = Overlay?.ActualHeight ?? 0.0;
+        }
+
+        private System.Windows.Controls.Image EnsureBatchHeatmapImage(int roiIndex, System.Windows.Controls.Canvas roiCanvas)
+        {
+            if (_batchHeatmapImagesByRoi.TryGetValue(roiIndex, out var existing))
+            {
+                return existing;
+            }
+
+            var image = new System.Windows.Controls.Image
+            {
+                IsHitTestVisible = false,
+                Stretch = Stretch.Fill,
+                SnapsToDevicePixels = true,
+                UseLayoutRounding = true,
+                Visibility = Visibility.Collapsed,
+                Opacity = _heatmapOverlayOpacity
+            };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            Panel.SetZIndex(image, 1);
+            roiCanvas.Children.Add(image);
+            _batchHeatmapImagesByRoi[roiIndex] = image;
+            return image;
+        }
+
+        private int PlaceAllBatchHeatmapImages(
+            WorkflowViewModel vm,
+            System.Windows.Controls.Canvas roiCanvas,
+            WRect displayRect,
+            int imgW,
+            int imgH,
+            string reason)
+        {
+            int placed = 0;
+            bool disableRotation = _layout?.Analyze?.DisableRot ?? _disableRot;
+
+            for (int index = 1; index <= 4; index++)
+            {
+                var image = EnsureBatchHeatmapImage(index, roiCanvas);
+                var roiConfig = vm.GetInspectionRoiConfig(index);
+                var roiImageModel = vm.GetInspectionRoiImageModel(index);
+                var src = roiConfig?.Enabled == true ? vm.GetBatchHeatmapSourceForRoi(index) : null;
+
+                if (src == null || roiImageModel == null)
+                {
+                    image.Source = null;
+                    image.Visibility = Visibility.Collapsed;
+                    continue;
+                }
+
+                image.Source = src;
+                var placedRect = HeatmapOverlayHelper.UpdateHeatmapOverlay(
+                    image,
+                    roiCanvas,
+                    displayRect,
+                    imgW,
+                    imgH,
+                    roiImageModel,
+                    _heatmapOverlayOpacity,
+                    disableRotation,
+                    skipClip: false,
+                    $"Batch{index}",
+                    message => GuiLog.Info(message));
+
+                image.Visibility = placedRect != null ? Visibility.Visible : Visibility.Collapsed;
+                if (placedRect != null)
+                {
+                    placed++;
+                    vm.TraceBatchHeatmapPlacement($"ui:{reason}:multi-roi-{index}", index, placedRect);
+                }
+            }
+
+            return placed;
         }
 
         private void TryPlaceBatchHeatmap(string reason, int roiIndex, WorkflowViewModel? vmOverride = null)
@@ -10282,12 +11727,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
                 if (roiIndex <= 0)
                 {
-                    heatmap.Source = null;
-                    heatmap.Visibility = Visibility.Collapsed;
-                    if (BatchRoiOutline != null)
-                    {
-                        BatchRoiOutline.Visibility = Visibility.Collapsed;
-                    }
+                    ClearBatchHeatmapVisuals();
+                    UpdateBatchInfoOverlay(vm);
                     vm.TraceBatchHeatmapPlacement($"ui:{reason}:idx0", roiIndex, null);
                     return;
                 }
@@ -10330,6 +11771,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 WRect? canvasRect = HeatmapOverlayHelper.GetRoiCanvasRect(displayRect, imgW, imgH, roiImageModel);
                 if (BatchRoiOutline != null)
                 {
+                    Panel.SetZIndex(BatchRoiOutline, 2);
                     if (canvasRect == null)
                     {
                         BatchRoiOutline.Visibility = Visibility.Collapsed;
@@ -10342,6 +11784,20 @@ namespace BrakeDiscInspector_GUI_ROI
                         Canvas.SetLeft(BatchRoiOutline, canvasRect.Value.Left);
                         Canvas.SetTop(BatchRoiOutline, canvasRect.Value.Top);
                     }
+                }
+
+                int placedHeatmaps = PlaceAllBatchHeatmapImages(vm, roiCanvas, displayRect, imgW, imgH, reason);
+                if (placedHeatmaps > 0)
+                {
+                    heatmap.Source = null;
+                    heatmap.Visibility = Visibility.Collapsed;
+                    if (vm.BatchRowOk.HasValue && !string.IsNullOrWhiteSpace(vm.CurrentImagePath))
+                    {
+                        OverlayBatchCaption(vm.CurrentImagePath!, vm.BatchRowOk.Value);
+                    }
+
+                    vm.TraceBatchHeatmapPlacement($"ui:{reason}:multi count={placedHeatmaps}", roiIndex, canvasRect);
+                    return;
                 }
 
                 var src = vm.BatchHeatmapRoiIndex == roiIndex ? vm.BatchHeatmapSource : null;
@@ -10535,6 +11991,7 @@ namespace BrakeDiscInspector_GUI_ROI
         private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             AppendResizeLog($"[window] SizeChanged: window={ActualWidth:0}x{ActualHeight:0} ImgMain={ImgMain.ActualWidth:0}x{ImgMain.ActualHeight:0}");
+            ApplyResponsiveLayout("window-size");
             ScheduleSyncOverlay(force: false, reason: "Window.SizeChanged");
             RoiOverlay?.InvalidateVisual();
             UpdateHeatmapOverlayLayoutAndClip();
@@ -12080,6 +13537,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
             UI(() =>
             {
+                UpdateGlobalBadge(DiskStatusBadgeState.Error);
                 if (showDialog)
                 {
                     MessageBox.Show(message, "Analyze Masters", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -12091,32 +13549,41 @@ namespace BrakeDiscInspector_GUI_ROI
             });
         }
 
-        private async Task AnalyzeMastersAsync(bool showFailureDialog)
+        private async Task<bool> AnalyzeMastersAsync(bool showFailureDialog)
         {
             if (!_mastersSeededForImage)
             {
                 var seeded = TrySeedMastersBaselineForCurrentImage("analyze:precheck", force: false);
                 if (!seeded)
                 {
-                    UI(() => Snack("No se ha podido inicializar la baseline de Masters (faltan ROIs Master en el layout actual o no hay imagen cargada).")); // CODEX: string interpolation compatibility.
+                    UI(() =>
+                    {
+                        UpdateGlobalBadge(DiskStatusBadgeState.Error);
+                        Snack("No se ha podido inicializar la baseline de Masters (faltan ROIs Master en el layout actual o no hay imagen cargada).");
+                    }); // CODEX: string interpolation compatibility.
                     AppendLog("[ANALYZE] Masters baseline missing; aborting AnalyzeMastersAsync");
-                    return;
+                    return false;
                 }
             }
 
             try
             {
-                await AnalyzeMastersCoreAsync(showFailureDialog);
+                return await AnalyzeMastersCoreAsync(showFailureDialog);
             }
             catch (Exception ex)
             {
                 // CODEX: string interpolation compatibility.
                 AppendLog($"[ANALYZE] error inesperado: {ex}");
-                UI(() => MessageBox.Show($"Analyze Masters error: {ex.Message}", "Analyze", MessageBoxButton.OK, MessageBoxImage.Error));
+                UI(() =>
+                {
+                    UpdateGlobalBadge(DiskStatusBadgeState.Error);
+                    MessageBox.Show($"Analyze Masters error: {ex.Message}", "Analyze", MessageBoxButton.OK, MessageBoxImage.Error);
+                });
+                return false;
             }
         }
 
-        private async Task AnalyzeMastersCoreAsync(bool showFailureDialog)
+        private async Task<bool> AnalyzeMastersCoreAsync(bool showFailureDialog)
         {
             // CODEX: string interpolation compatibility.
             AppendLog($"[ANALYZE] Begin AnalyzeMastersAsync");
@@ -12150,7 +13617,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     effectiveAnalyze.ThrM1,
                     effectiveAnalyze.ThrM2,
                     showFailureDialog);
-                return;
+                return false;
             }
 
             var templatesReady = TryEnsureMasterTemplates("analyze-start", out var templateKey);
@@ -12208,7 +13675,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     effectiveAnalyze.ThrM1,
                     effectiveAnalyze.ThrM2,
                     showFailureDialog);
-                return;
+                return false;
             }
 
             if (!templatesReady)
@@ -12225,7 +13692,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     effectiveAnalyze.ThrM1,
                     effectiveAnalyze.ThrM2,
                     showFailureDialog);
-                return;
+                return false;
             }
 
             // 1) Intento local (masters siempre local-only)
@@ -12355,7 +13822,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     effectiveAnalyze.ThrM1,
                     effectiveAnalyze.ThrM2,
                     showFailureDialog);
-                return;
+                return false;
             }
 
             if (localResult.m1.HasValue)
@@ -12419,7 +13886,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     showFailureDialog);
                 AppendLog($"[FLOW] c1 null"); // CODEX: string interpolation compatibility.
                 ViewModel?.TraceManual($"[manual-master] FAIL file='{Path.GetFileName(ViewModel?.CurrentManualImagePath ?? string.Empty)}' reason=M1 not found");
-                return;
+                return false;
             }
             if (c2 is null)
             {
@@ -12438,7 +13905,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     showFailureDialog);
                 AppendLog($"[FLOW] c2 null"); // CODEX: string interpolation compatibility.
                 ViewModel?.TraceManual($"[manual-master] FAIL file='{Path.GetFileName(ViewModel?.CurrentManualImagePath ?? string.Empty)}' reason=M2 not found");
-                return;
+                return false;
             }
 
             double minScore1 = effectiveAnalyze.ThrM1 > 0
@@ -12463,7 +13930,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     showFailureDialog);
                 ViewModel?.TraceManual(
                     $"[manual-master] FAIL file='{Path.GetFileName(ViewModel?.CurrentManualImagePath ?? string.Empty)}' reason=score_below_threshold M1={s1:0.0}/{minScore1:0.0} M2={s2:0.0}/{minScore2:0.0}");
-                return;
+                return false;
             }
 
             // 4) Dibujar cruces siempre para la imagen actual
@@ -12483,6 +13950,7 @@ namespace BrakeDiscInspector_GUI_ROI
             GuiLog.Info($"[analyze-master] file='{Path.GetFileName(ViewModel?.CurrentManualImagePath ?? string.Empty)}' found M1=({c1.Value.X:0.0},{c1.Value.Y:0.0}) M2=({c2.Value.X:0.0},{c2.Value.Y:0.0}) score=({s1:0},{s2:0})");
 
             // === BEGIN: reposition Masters & Inspections ===
+            AnalyzeMasterDecisionInfo? placementDecisionInfo = null;
             try
             {
                 var crossM1 = c1.Value;
@@ -12500,6 +13968,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     s1,
                     s2,
                     out var decisionInfo);
+                placementDecisionInfo = decisionInfo;
 
                 LogAnalyzeMasterVisConf(analyzeImageKey, analyzeFileName, c1.Value, c2.Value, s1, s2, decisionInfo);
                 LogAnalyzeMasterFinalVisConf(analyzeImageKey, analyzeFileName, decisionInfo.Accepted, decisionInfo.Reason, decisionInfo.AppliedM1, decisionInfo.AppliedM2);
@@ -12512,7 +13981,10 @@ namespace BrakeDiscInspector_GUI_ROI
 
             // 5) Reubicar inspección si existe
             // CODEX: string interpolation compatibility.
-            AppendLog($"[FLOW] AnalyzeMaster: inspections repositioned via RoiPlacementEngine.");
+            var inspectionRoisRepositioned = placementDecisionInfo?.InspectionRoisRepositioned ?? _lastInspectionRepositioned;
+            AppendLog(inspectionRoisRepositioned
+                ? "[FLOW] AnalyzeMaster: inspections repositioned via RoiPlacementEngine."
+                : "[FLOW] AnalyzeMaster: inspections not repositioned.");
 
             try
             {
@@ -12578,7 +14050,8 @@ namespace BrakeDiscInspector_GUI_ROI
             uiApplySw.Stop();
             AppendLog($"[ANALYZE][timing] ui_apply_ms={uiApplySw.ElapsedMilliseconds}");
 
-            if (_lastInspectionRepositioned)
+            UI(() => UpdateGlobalBadge((bool?)null));
+            if (inspectionRoisRepositioned)
             {
                 UI(() => Snack($"Masters OK. Scores: M1={s1:0.000}, M2={s2:0.000}. ROI inspección reubicado."));
             }
@@ -12590,6 +14063,7 @@ namespace BrakeDiscInspector_GUI_ROI
             UI(UpdateWizardState);
             // CODEX: string interpolation compatibility.
             AppendLog($"[FLOW] AnalyzeMastersAsync terminado");
+            return true;
         }
 
         private void LogAnalyzeApplyState()
@@ -14213,12 +15687,14 @@ namespace BrakeDiscInspector_GUI_ROI
             // 2) Validaciones rápidas
             if (string.IsNullOrWhiteSpace(_currentImagePathWin))
             {
+                UpdateGlobalBadge(DiskStatusBadgeState.Error);
                 Snack($"No hay imagen actual"); // CODEX: string interpolation compatibility.
                 return;
             }
             if (_layout.Master1Pattern == null || _layout.Master1Search == null ||
                 _layout.Master2Pattern == null || _layout.Master2Search == null)
             {
+                UpdateGlobalBadge(DiskStatusBadgeState.Error);
                 Snack($"Faltan ROIs Master"); // CODEX: string interpolation compatibility.
                 return;
             }
@@ -14534,7 +16010,9 @@ namespace BrakeDiscInspector_GUI_ROI
 
             using var layoutIo = ViewModel?.BeginLayoutIo("save-layout");
 
-            var targetPath = MasterLayoutManager.GetDefaultPath(preset);
+            var targetPath = !string.IsNullOrWhiteSpace(_currentLayoutFilePath)
+                ? MasterLayoutManager.EnsureLayoutJsonExtension(_currentLayoutFilePath)
+                : MasterLayoutManager.GetDefaultPath(preset);
             AppendLog($"[save] requested reason=btn-save path={targetPath} suppress={_suppressSaves}");
 
             if (_suppressSaves > 0)
@@ -14567,8 +16045,8 @@ namespace BrakeDiscInspector_GUI_ROI
                 var snapshot = BuildLayoutSnapshotForSave();
                 // CODEX: string interpolation compatibility.
                 AppendLog($"[layout] Saving from ROI model snapshot (manual button)"); // CODEX: confirm manual saves never use batch heatmap geometry.
-                MasterLayoutManager.Save(preset, snapshot);
-                AppendLog($"[layout-save] ok -> {targetPath}");
+                SaveLayoutSnapshotToActiveFile(snapshot, "manual button");
+                AppendLog($"[layout-save] ok -> {_currentLayoutFilePath ?? targetPath}");
                 _workflowViewModel?.SetLayoutName(GetCurrentLayoutName());
                 SyncRecipeIdWithLayout(GetCurrentLayoutName());
                 UpdateLayoutLoadedState(_layout, _currentLayoutFilePath);
@@ -14584,16 +16062,15 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void SaveCurrentLayoutAs_Click(object sender, RoutedEventArgs e)
         {
-            if (_layout == null)
+            if (_layout == null || _preset == null)
                 return;
 
             try
             {
                 var oldLayoutName = GetCurrentLayoutName();
 
-                // 1) First, save using the standard mechanism so that last.layout.json and the
-                //    usual timestamped snapshot are updated.
-                MasterLayoutManager.Save(_preset, _layout);
+                // 1) First, persist the currently loaded layout before offering a new name.
+                SaveLayoutSnapshotToActiveFile(BuildLayoutSnapshotForSave(), "save-as preflight");
 
                 // 2) Ask the user where to save this layout as a .layout file.
                 var layoutsDir = MasterLayoutManager.GetLayoutsFolder(_preset);
@@ -14613,7 +16090,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 {
                     var finalPath = MasterLayoutManager.EnsureLayoutJsonExtension(dlg.FileName);
 
-                    MasterLayoutManager.SaveAs(_preset, _layout, finalPath);
+                    MasterLayoutManager.SaveAs(_preset, BuildLayoutSnapshotForSave(), finalPath);
                     var newLayoutName = GetLayoutNameFromPath(finalPath);
 
                     RecipePathHelper.EnsureRecipeFolders(newLayoutName);
@@ -14626,7 +16103,7 @@ namespace BrakeDiscInspector_GUI_ROI
                             var newRoot = RecipePathHelper.GetLayoutFolder(newLayoutName);
 
                             CopyDirectory(Path.Combine(oldRoot, "Master"), Path.Combine(newRoot, "Master"));
-                            CopyDirectory(Path.Combine(oldRoot, "Dataset"), Path.Combine(newRoot, "Dataset"));
+                            CopyDirectory(Path.Combine(oldRoot, "Cameras"), Path.Combine(newRoot, "Cameras"));
                         }
                         catch (Exception copyEx)
                         {
@@ -14641,6 +16118,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     _workflowViewModel?.AlignDatasetPathsWithCurrentLayout();
                     _dataRoot = EnsureDataRoot();
                     EnsureInspectionDatasetStructure();
+                    SyncCommsWithCurrentLayout();
 
                     AppendLog($"[layout] Saved as '{finalPath}'");
                 }
@@ -14659,6 +16137,11 @@ namespace BrakeDiscInspector_GUI_ROI
         private MasterLayout BuildLayoutSnapshotForSave()
         {
             var source = _layout ?? new MasterLayout();
+            if (!string.IsNullOrWhiteSpace(_thumbnailFolderPath))
+            {
+                source.SamplesFolder = _thumbnailFolderPath;
+            }
+
             var snapshot = new MasterLayout
             {
                 Master1Pattern = CloneRoiForSave(source.Master1Pattern),
@@ -14672,8 +16155,21 @@ namespace BrakeDiscInspector_GUI_ROI
                 Inspection1 = CloneRoiForSave(source.Inspection1),
                 Inspection2 = CloneRoiForSave(source.Inspection2),
                 Inspection3 = CloneRoiForSave(source.Inspection3),
-                Inspection4 = CloneRoiForSave(source.Inspection4)
+                Inspection4 = CloneRoiForSave(source.Inspection4),
+                RecipeNumber = Math.Max(1, source.RecipeNumber),
+                LightingNumber = Math.Max(1, source.LightingNumber),
+                SamplesFolder = source.SamplesFolder ?? string.Empty
             };
+
+            snapshot.Cameras.Clear();
+            foreach (var camera in source.Cameras ?? Enumerable.Empty<LayoutCameraConfig>())
+            {
+                if (camera != null)
+                {
+                    snapshot.Cameras.Add(camera.Clone());
+                }
+            }
+            MasterLayoutManager.NormalizeLayoutCameras(snapshot);
 
             snapshot.Analyze.PosTolPx = source.Analyze?.PosTolPx ?? _analyzePosTolPx;
             snapshot.Analyze.AngTolDeg = source.Analyze?.AngTolDeg ?? _analyzeAngTolDeg;
@@ -14758,6 +16254,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 TrainMemoryFit = cfg.TrainMemoryFit,
                 CalibratedThreshold = cfg.CalibratedThreshold,
                 ThresholdDefault = cfg.ThresholdDefault,
+                UseThresholdOverride = cfg.UseThresholdOverride,
                 Shape = cfg.Shape,
                 AnchorMaster = cfg.AnchorMaster,
                 BaseImgW = cfg.BaseImgW,
@@ -15329,7 +16826,8 @@ namespace BrakeDiscInspector_GUI_ROI
                     BackendPayloadBuilder.DefaultMmPerPx,
                     cropPng,
                     "roi.png",
-                    shapeJson);
+                    shapeJson,
+                    includeHeatmap: true);
 
                 // 6) Reportar resultado sin UI dedicada
                 bool isNg = resp.threshold.HasValue && resp.score >= resp.threshold.Value;
@@ -15373,8 +16871,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     _lastHeatmapW = heatGray.Cols;
                     _lastHeatmapH = heatGray.Rows;
 
-                    RebuildHeatmapOverlayFromCache();
-                    SyncHeatmapBitmapFromOverlay();
+                    SetHeatmapOverlayEntryFromGray(_lastHeatmapRoi, gray, _lastHeatmapW, _lastHeatmapH, _heatmapOverlayOpacity);
 
                     if (_lastHeatmapBmp != null)
                     {
@@ -15385,18 +16882,11 @@ namespace BrakeDiscInspector_GUI_ROI
                         LogHeatmap("Heatmap Source: <null>");
                     }
 
-                    if (HeatmapOverlay != null) HeatmapOverlay.Opacity = _heatmapOverlayOpacity;
-
                     UpdateHeatmapOverlayLayoutAndClip();
-
-                    _heatmapOverlayOpacity = HeatmapOverlay?.Opacity ?? _heatmapOverlayOpacity;
                 }
                 else
                 {
-                    _lastHeatmapBmp = null;
-                    _lastHeatmapRoi = null;
-                    LogHeatmap("Heatmap Source: <null>");
-                    UpdateHeatmapOverlayLayoutAndClip();
+                    ClearHeatmapOverlay();
                 }
 
                 // (Opcional) Log
@@ -15999,7 +17489,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 Stroke = System.Windows.Media.Brushes.Lime,
                 StrokeThickness = th,
                 IsHitTestVisible = false,
-                Tag = "AnalysisCross"
+                Tag = ANALYSIS_TAG
             };
             var v = new System.Windows.Shapes.Line
             {
@@ -16010,7 +17500,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 Stroke = System.Windows.Media.Brushes.Lime,
                 StrokeThickness = th,
                 IsHitTestVisible = false,
-                Tag = "AnalysisCross"
+                Tag = ANALYSIS_TAG
             };
             CanvasROI?.Children.Add(h);
             CanvasROI?.Children.Add(v);
@@ -16321,6 +17811,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     SetEditModeActive(false);
                     _isDrawing = false;
                     _tmpBuffer = null;
+                    ClearAnalysisCentersForRemovedRoi(role);
                     AppendLog($"[align] cleared {role}");
                     RedrawOverlaySafe();
                     UpdateWizardState();
@@ -16781,39 +18272,20 @@ namespace BrakeDiscInspector_GUI_ROI
                     roiConfig = _workflowViewModel.InspectionRois?.FirstOrDefault(r => r.Index == index);
                 }
 
-                string? modelDir = null;
-                if (roiConfig != null)
-                {
-                    var datasetPath = DatasetPathHelper.NormalizeDatasetPath(roiConfig.DatasetPath);
-                    if (!string.IsNullOrWhiteSpace(datasetPath))
-                    {
-                        modelDir = Path.Combine(datasetPath, "Model");
-                        Directory.CreateDirectory(modelDir);
-                    }
-                    else
-                    {
-                        modelDir = ResolveInspectionModelDirectory(roiConfig);
-                    }
-                }
-
                 var settings = Properties.Settings.Default;
                 string modelKey = $"LastModelDirROI{index}";
                 string? lastModelDir = settings[modelKey] as string;
 
-                var layoutDatasetRoot = RecipePathHelper.GetDatasetFolder(GetCurrentLayoutName());
+                var backendModelsDir = _appConfig.Backend?.AutoStartModelsDirectory;
 
                 string initialDirectory;
-                if (!string.IsNullOrWhiteSpace(modelDir) && Directory.Exists(modelDir))
-                {
-                    initialDirectory = modelDir;
-                }
-                else if (!string.IsNullOrWhiteSpace(lastModelDir) && Directory.Exists(lastModelDir))
+                if (!string.IsNullOrWhiteSpace(lastModelDir) && Directory.Exists(lastModelDir))
                 {
                     initialDirectory = lastModelDir;
                 }
-                else if (Directory.Exists(layoutDatasetRoot))
+                else if (!string.IsNullOrWhiteSpace(backendModelsDir) && Directory.Exists(backendModelsDir))
                 {
-                    initialDirectory = layoutDatasetRoot;
+                    initialDirectory = backendModelsDir;
                 }
                 else
                 {

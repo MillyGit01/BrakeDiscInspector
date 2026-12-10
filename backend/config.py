@@ -1,12 +1,13 @@
 from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 try:
     import yaml  # type: ignore
-except Exception:
+except ImportError:
     yaml = None  # optional dependency
 
 def _env(new_key: str, legacy_key: str | None, default: str) -> str:
@@ -16,7 +17,7 @@ def _env(new_key: str, legacy_key: str | None, default: str) -> str:
     return value if value not in (None, "") else default
 
 
-DEFAULTS: Dict[str, Any] = {
+DEFAULTS: dict[str, Any] = {
     "server": {
         "host": _env("BDI_BACKEND_HOST", "BRAKEDISC_BACKEND_HOST", "127.0.0.1"),
         "port": int(_env("BDI_BACKEND_PORT", "BRAKEDISC_BACKEND_PORT", "8000")),
@@ -39,7 +40,7 @@ DEFAULTS: Dict[str, Any] = {
     },
 }
 
-def load_settings(config_path: str | os.PathLike[str] | None = None) -> Dict[str, Any]:
+def load_settings(config_path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
     cfg = json.loads(json.dumps(DEFAULTS))  # deep copy via JSON
     path = Path(config_path) if config_path else Path(__file__).resolve().parents[1] / "configs" / "app.yaml"
     if path.exists() and yaml is not None:

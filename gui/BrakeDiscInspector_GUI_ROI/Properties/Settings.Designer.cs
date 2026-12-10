@@ -91,6 +91,14 @@ namespace BrakeDiscInspector_GUI_ROI.Properties
         }
 
         [UserScopedSetting]
+        [DefaultSettingValue("false")]
+        public bool CompactModeEnabled
+        {
+            get => (bool)this[nameof(CompactModeEnabled)];
+            set => this[nameof(CompactModeEnabled)] = value;
+        }
+
+        [UserScopedSetting]
         [DefaultSettingValue("Auto")]
         public string ThemePreference
         {

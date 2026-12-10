@@ -150,8 +150,9 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private static Point2f[] UnpackPoints(Mat mat)
         {
-            var pts = new Point2f[mat.Rows];
-            for (int i = 0; i < mat.Rows; i++) pts[i] = mat.Get<Point2f>(i);
+            var rows = mat.Rows;
+            var pts = new Point2f[rows];
+            for (int i = 0; i < rows; i++) pts[i] = mat.Get<Point2f>(i);
             return pts;
         }
 

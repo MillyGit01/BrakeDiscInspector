@@ -1,0 +1,150 @@
+﻿FUNCTION_BLOCK "FB_AutoCam1_360"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      StartCmd : Bool;
+      TriggerAckCambioCam1 : Bool;
+      AcquisitionErrorCam1 : Bool;
+      GiroEnMarcha : Bool;
+   END_VAR
+
+   VAR_OUTPUT 
+      Active : Bool;
+      Error : Bool;
+      FinishedOK : Bool;
+      Step : USInt;
+      ShotIndex : USInt;
+      PulseTrigger1 : Bool;
+      CmdGiro : Bool;
+      CmdAngle : UDInt;
+      CmdSpeed : UInt;
+   END_VAR
+
+   VAR 
+      StartMem : Bool;
+      MoveSeen : Bool;
+      TonAck {InstructionName := 'TON_TIME'; LibVersion := '1.0'; S7_SetPoint := 'False'} : TON_TIME;
+      TonMove {InstructionName := 'TON_TIME'; LibVersion := '1.0'; S7_SetPoint := 'False'} : TON_TIME;
+      TonSettling {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+
+   VAR_TEMP 
+      StartEdge : Bool;
+   END_VAR
+
+   VAR CONSTANT 
+      C_AckTimeout : Time := T#3S;
+      C_MoveTimeout : Time := T#20S;
+      C_AutoAngle : UInt := 90;
+      C_AutoSpeed : UInt := 100;
+      C_SettleTime : Time := T#300MS;
+   END_VAR
+
+
+BEGIN
+	
+	#PulseTrigger1 := FALSE;
+	#FinishedOK := FALSE;
+	#CmdAngle := #C_AutoAngle;
+	#CmdSpeed := #C_AutoSpeed;
+	
+	// flanco de arranque
+	#StartEdge := #StartCmd AND NOT #StartMem;
+	#StartMem := #StartCmd;
+	
+	// timers
+	#TonAck(IN := #Active AND (#Step = USINT#20),
+	        PT := #C_AckTimeout);
+	
+	#TonMove(IN := #Active AND (#Step = USINT#40),
+	         PT := #C_MoveTimeout);
+	
+	#TonSettling(IN := #Active AND (#Step = USINT#50),
+	             PT := #C_SettleTime);
+	
+	// arranque de secuencia
+	IF #StartEdge AND NOT #Active THEN
+	    #Active := TRUE;
+	    #Error := FALSE;
+	    #FinishedOK := FALSE;
+	    #Step := USINT#10;
+	    #ShotIndex := USINT#1;
+	    #CmdGiro := FALSE;
+	    #MoveSeen := FALSE;
+	END_IF;
+	
+	IF #Active THEN
+	    
+	    // prioridad absoluta al error de adquisición
+	    IF #AcquisitionErrorCam1 THEN
+	        #Error := TRUE;
+	        #Active := FALSE;
+	        #CmdGiro := FALSE;
+	        #Step := USINT#99;
+	        
+	    ELSE
+	        CASE #Step OF
+	                
+	                // lanzar captura
+	            USINT#10:
+	                #PulseTrigger1 := TRUE;
+	                #Step := USINT#20;
+	                
+	                // esperar ack de cámara
+	            USINT#20:
+	                IF #TriggerAckCambioCam1 THEN
+	                    IF #ShotIndex >= USINT#4 THEN
+	                        #CmdGiro := FALSE;
+	                        #Active := FALSE;
+	                        #FinishedOK := TRUE;
+	                        #Step := USINT#90;
+	                    ELSE
+	                        #CmdGiro := TRUE;
+	                        #MoveSeen := FALSE;
+	                        #Step := USINT#40;
+	                    END_IF;
+	                    
+	                ELSIF #TonAck.Q THEN
+	                    #Error := TRUE;
+	                    #Active := FALSE;
+	                    #CmdGiro := FALSE;
+	                    #Step := USINT#99;
+	                END_IF;
+	                
+	                // giro en curso
+	            USINT#40:
+	                IF #GiroEnMarcha THEN
+	                    #MoveSeen := TRUE;
+	                END_IF;
+	                
+	                IF #TonMove.Q THEN
+	                    #Error := TRUE;
+	                    #Active := FALSE;
+	                    #CmdGiro := FALSE;
+	                    #Step := USINT#99;
+	                    
+	                ELSIF #MoveSeen AND NOT #GiroEnMarcha THEN
+	                    #CmdGiro := FALSE;
+	                    #Step := USINT#50;
+	                END_IF;
+	                
+	                // espera de estabilización mecánica antes de la siguiente foto
+	            USINT#50:
+	                #CmdGiro := FALSE;
+	                IF #TonSettling.Q THEN
+	                    #ShotIndex := #ShotIndex + USINT#1;
+	                    #Step := USINT#10;
+	                END_IF;
+	                
+	            ELSE
+	                ;
+	        END_CASE;
+	    END_IF;
+	    
+	ELSE
+	    #CmdGiro := FALSE;
+	END_IF;
+	
+	
+END_FUNCTION_BLOCK
+

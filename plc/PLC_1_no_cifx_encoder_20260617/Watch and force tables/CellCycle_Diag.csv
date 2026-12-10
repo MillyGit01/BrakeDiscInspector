@@ -1,0 +1,21 @@
+Variable;Type;Access;Initial test value;Comment
+"DB_CellCycle".StartCycle;Bool;RW;FALSE;Pulse TRUE to start one complete robot/table/camera cycle.
+"DB_CellCycle".StopCycle;Bool;RW;FALSE;Set TRUE to stop the cycle and clear active commands.
+"DB_CellCycle".ResetCycle;Bool;RW;FALSE;Pulse TRUE to clear Done/Error and return to state 0.
+"DB_CellCycle".SimulateRobot;Bool;RW;TRUE;TRUE advances robot wait states by timer until PROFINET handshakes are mapped.
+"DB_CellCycle".EnableGripperOutput;Bool;RW;FALSE;FALSE keeps Q4.0 under existing/manual logic; TRUE lets the cycle drive Q4.0.
+"DB_CellCycle".Active;Bool;RO;;TRUE while the cycle is running.
+"DB_CellCycle".State;UInt;RO;;Current state. See CellCycle_Diag.md.
+"DB_CellCycle".Done;Bool;RO;;TRUE when the full cycle completes.
+"DB_CellCycle".Error;Bool;RO;;TRUE when the cycle stopped on a fault/timeout.
+"DB_CellCycle".ErrorCode;UInt;RO;;Fault code. See CellCycle_Diag.md.
+"DB_CellCycle".GripperReleaseCmd;Bool;RO;;TRUE commands ROHM release/close by air; FALSE grips by spring.
+"DB_CellCycle".GripperReleaseOutput;Bool;RO;;Actual EV_pinza_abrir output state after logic.
+"DB_CellCycle".RobotCmdGoPickup;Bool;RO;;Command to robot: go to pickup.
+"DB_CellCycle".RobotCmdGoTable;Bool;RO;;Command to robot: go to table/place position.
+"DB_CellCycle".RobotCmdClearTable;Bool;RO;;Command to robot: clear the camera/table area.
+"DB_CellCycle".RobotCmdGoTablePick;Bool;RO;;Command to robot: go pick part from table.
+"DB_CellCycle".RobotCmdGoReturn;Bool;RO;;Command to robot: return part to final/original position.
+"DB_CellCycle".VisionActive;Bool;RO;;Mirror of FB_AutoCam1_360 active.
+"DB_CellCycle".VisionShotIndex;USInt;RO;;Current AutoCam shot index.
+"DB_CellCycle".EncoderDeg;Real;RO;;Table angle in degrees from the HSC encoder conversion.

@@ -1,0 +1,62 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Types.PlcStruct ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="None">
+    <Member Name="Standard digital inputs" Datatype="USInt" />
+    <Member Name="Configurable digital inputs" Datatype="USInt" />
+    <Member Name="Standard digital outputs" Datatype="USInt" />
+    <Member Name="Configurable digital outputs" Datatype="USInt" />
+    <Member Name="Analog I/O types" Datatype="USInt" />
+    <Member Name="Reserved_8_15" Datatype="USInt">
+      <AttributeList>
+        <BooleanAttribute Name="ExternalAccessible" SystemDefined="true">false</BooleanAttribute>
+        <BooleanAttribute Name="ExternalVisible" SystemDefined="true">false</BooleanAttribute>
+        <BooleanAttribute Name="ExternalWritable" SystemDefined="true">false</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Reserved_16_31" Datatype="UInt">
+      <AttributeList>
+        <BooleanAttribute Name="ExternalAccessible" SystemDefined="true">false</BooleanAttribute>
+        <BooleanAttribute Name="ExternalVisible" SystemDefined="true">false</BooleanAttribute>
+        <BooleanAttribute Name="ExternalWritable" SystemDefined="true">false</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Standard analog input [A or V]" Datatype="Array[0..1] of Real" />
+    <Member Name="Standard analog output [A or V]" Datatype="Array[0..1] of Real" />
+    <Member Name="I/O current [A]" Datatype="Real" />
+    <Member Name="Euromap67 input bits" Datatype="Array[0..31] of Bool" />
+    <Member Name="Euromap67 output bits" Datatype="Array[0..31] of Bool" />
+    <Member Name="Euromap67 24V voltage" Datatype="Real" />
+    <Member Name="Euromap67 24V current" Datatype="Real" />
+  </Section>
+</Sections></Interface>
+      <Name>UR__T2O_IOs</Name>
+      <Namespace />
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Types.PlcStruct>
+</Document>

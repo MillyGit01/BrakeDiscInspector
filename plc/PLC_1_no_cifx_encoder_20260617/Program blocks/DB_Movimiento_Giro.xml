@@ -1,0 +1,93 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Blocks.GlobalDB ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Static">
+    <Member Name="Marcha" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="Velocidad_Pantalla" Datatype="UInt">
+      <StartValue>0</StartValue>
+    </Member>
+    <Member Name="Velocidad_Consigna" Datatype="UInt">
+      <StartValue>0</StartValue>
+    </Member>
+    <Member Name="Velocidad_Lenta" Datatype="UInt">
+      <StartValue>100</StartValue>
+    </Member>
+    <Member Name="Velocidad_Manual_Default" Datatype="UInt">
+      <StartValue>100</StartValue>
+    </Member>
+    <Member Name="Velocidad_Alcanzada" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="Reset_Encoder" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="Reset_Fallos" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="Posición_Actual" Datatype="Real">
+      <StartValue>0.0</StartValue>
+    </Member>
+    <Member Name="PulsosPorVuelta" Datatype="Real">
+      <StartValue>2048.0</StartValue>
+    </Member>
+    <Member Name="Posicion_Lenta" Datatype="Real">
+      <StartValue>4.294967E+09</StartValue>
+    </Member>
+    <Member Name="Posicion_90" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="Posicion_180" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="Posicion_270" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="Posicion_0" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="Angulo_Objetivo" Datatype="UDInt" />
+    <Member Name="Flanco_Reset" Datatype="Bool">
+      <StartValue>FALSE</StartValue>
+    </Member>
+    <Member Name="SinEncoder" Datatype="Bool">
+      <StartValue>false</StartValue>
+    </Member>
+  </Section>
+</Sections></Interface>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <MemoryReserve>100</MemoryReserve>
+      <Name>DB_Movimiento_Giro</Name>
+      <Namespace />
+      <Number>10</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Blocks.GlobalDB>
+</Document>

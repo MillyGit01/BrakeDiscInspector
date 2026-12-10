@@ -1,5 +1,6 @@
 # Minimal dependencies for CI unit tests (heavy runtime deps like torch/timm are stubbed in tests)
 fastapi
+httpx2  # HTTP transport for Starlette TestClient
 uvicorn
 numpy
 pillow

@@ -1,0 +1,131 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <SW.Blocks.GlobalDB ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Static">
+    <Member Name="Delay_ApagadoLuz_Cam1" Datatype="TON_TIME" Version="1.0" />
+    <Member Name="Delay_ApagadoLuz_Cam2" Datatype="TON_TIME" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Duracion_Trigger_Cam1" Datatype="TON_TIME" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Duración_Trigger_Cam2" Datatype="TON_TIME" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Tiempo_Captura_3" Datatype="TON_TIME" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Marcha_Foto_1" Datatype="Bool">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Marcha_Foto_2" Datatype="Bool" />
+    <Member Name="Marcha_Foto_3" Datatype="Bool" />
+    <Member Name="Tiempo_Max_Captura_1" Datatype="TON_TIME" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Tiempo_Max_Captura_2" Datatype="TON_TIME" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="Tiempo_Max_Captura_3" Datatype="TON_TIME" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="TriggerAckCam1_Rise" Datatype="Bool" />
+    <Member Name="TriggerAckCam1_Fall" Datatype="Bool" />
+    <Member Name="TriggerAckCam2_Rise" Datatype="Bool" />
+    <Member Name="TriggerAckCam2_Fall" Datatype="Bool" />
+    <Member Name="MemFlanco_TriggerAckRise_Cam1" Datatype="Bool" />
+    <Member Name="MemFlanco_TriggerAckFall_Cam1" Datatype="Bool" />
+    <Member Name="Mem_Flanco_Trigger_Cam1" Datatype="Bool" />
+    <Member Name="Mem_Flanco_Trigger_Cam2" Datatype="Bool" />
+    <Member Name="AckCambioCam1" Datatype="Bool" />
+    <Member Name="PulsoTriggerVision" Datatype="IEC_TIMER" Version="1.0" />
+    <Member Name="InspectionCompleteCam1_Rise" Datatype="Bool">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="MemFlanco_MarchaFoto1Rise_Cam1" Datatype="Bool" />
+    <Member Name="PulsoInicioCapturaCam1" Datatype="Bool" />
+    <Member Name="MemInspectionCompleteCam1_Anterior" Datatype="Bool" />
+    <Member Name="StartCmd_AutoCam1_360_FB" Datatype="Bool" />
+    <Member Name="AutoCam_StartMem" Datatype="Bool" />
+    <Member Name="AutoCam_Cam2PreActive" Datatype="Bool" />
+    <Member Name="Marcha_Foto_4" Datatype="Bool" />
+    <Member Name="AckCambioCam2" Datatype="Bool" />
+    <Member Name="MemInspectionCompleteCam2_Anterior" Datatype="Bool" />
+    <Member Name="MemFlanco_MarchaFoto2Rise_Cam2" Datatype="Bool" />
+    <Member Name="MemFlanco_AckCambioCam2Rise" Datatype="Bool" />
+    <Member Name="PulsoTriggerVisionCam2" Datatype="IEC_TIMER" Version="1.0" />
+    <Member Name="PulsoLuzCam3Cam2" Datatype="IEC_TIMER" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="RetardoTriggerCam2" Datatype="IEC_TIMER" Version="1.0">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="CmdLuz1_Cam1" Datatype="Bool">
+      <AttributeList>
+        <BooleanAttribute Name="SetPoint" SystemDefined="true">true</BooleanAttribute>
+      </AttributeList>
+    </Member>
+    <Member Name="CmdLuz2_Cam1" Datatype="Bool" />
+    <Member Name="CmdLuz3_Cam1" Datatype="Bool" />
+    <Member Name="CmdLuz1_Cam2" Datatype="Bool" />
+    <Member Name="CmdLuz2_Cam2" Datatype="Bool" />
+    <Member Name="CmdLuz3_Cam2" Datatype="Bool" />
+  </Section>
+</Sections></Interface>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <MemoryReserve>100</MemoryReserve>
+      <Name>DB_Activaciones</Name>
+      <Namespace />
+      <Number>20</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <MultilingualText ID="1" CompositionName="Comment">
+        <ObjectList>
+          <MultilingualTextItem ID="2" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+      <MultilingualText ID="3" CompositionName="Title">
+        <ObjectList>
+          <MultilingualTextItem ID="4" CompositionName="Items">
+            <AttributeList>
+              <Culture>es-ES</Culture>
+              <Text />
+            </AttributeList>
+          </MultilingualTextItem>
+        </ObjectList>
+      </MultilingualText>
+    </ObjectList>
+  </SW.Blocks.GlobalDB>
+</Document>

@@ -110,15 +110,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
         private string ResolveOutputPath(string sourcePath, DateTimeOffset acquiredAt)
         {
-            var outputDirectory = Config.OutputDirectory;
-            if (string.IsNullOrWhiteSpace(outputDirectory))
-            {
-                outputDirectory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "BrakeDiscInspector",
-                    "captures");
-            }
-
+            var outputDirectory = Config.ResolveCaptureDirectory(Config.SerialNumber);
             var extension = Path.GetExtension(sourcePath);
             if (string.IsNullOrWhiteSpace(extension))
             {

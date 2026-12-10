@@ -30,6 +30,7 @@ namespace BrakeDiscInspector_GUI_ROI.Models
         private bool _trainMemoryFit;
         private double? _calibratedThreshold;
         private double _thresholdDefault = 0.5;
+        private bool _useThresholdOverride;
         private double? _lastScore;
         private bool? _lastResultOk;
         private DateTime? _lastEvaluatedAt;
@@ -173,6 +174,9 @@ namespace BrakeDiscInspector_GUI_ROI.Models
                 if (_calibratedThreshold == value) return;
                 _calibratedThreshold = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveThreshold));
+                OnPropertyChanged(nameof(EffectiveThresholdText));
+                OnPropertyChanged(nameof(EffectiveThresholdSourceText));
             }
         }
 
@@ -184,6 +188,53 @@ namespace BrakeDiscInspector_GUI_ROI.Models
                 if (Math.Abs(_thresholdDefault - value) < double.Epsilon) return;
                 _thresholdDefault = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveThreshold));
+                OnPropertyChanged(nameof(EffectiveThresholdText));
+                OnPropertyChanged(nameof(EffectiveThresholdSourceText));
+            }
+        }
+
+        public bool UseThresholdOverride
+        {
+            get => _useThresholdOverride;
+            set
+            {
+                if (_useThresholdOverride == value) return;
+                _useThresholdOverride = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveThreshold));
+                OnPropertyChanged(nameof(EffectiveThresholdText));
+                OnPropertyChanged(nameof(EffectiveThresholdSourceText));
+            }
+        }
+
+        [JsonIgnore]
+        public double EffectiveThreshold
+            => UseThresholdOverride && ThresholdDefault > 0
+                ? ThresholdDefault
+                : (CalibratedThreshold ?? 0.0);
+
+        [JsonIgnore]
+        public string EffectiveThresholdText => EffectiveThreshold > 0
+            ? EffectiveThreshold.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)
+            : "n/a";
+
+        [JsonIgnore]
+        public string EffectiveThresholdSourceText
+        {
+            get
+            {
+                if (UseThresholdOverride && ThresholdDefault > 0)
+                {
+                    return "GUI override";
+                }
+
+                if (CalibratedThreshold is double calibrated && calibrated > 0)
+                {
+                    return "Backend";
+                }
+
+                return "Not calibrated";
             }
         }
 
@@ -439,6 +490,7 @@ namespace BrakeDiscInspector_GUI_ROI.Models
                 TrainMemoryFit = TrainMemoryFit,
                 CalibratedThreshold = CalibratedThreshold,
                 ThresholdDefault = ThresholdDefault,
+                UseThresholdOverride = UseThresholdOverride,
                 Threshold = Threshold,
                 Shape = Shape,
                 LastScore = LastScore,

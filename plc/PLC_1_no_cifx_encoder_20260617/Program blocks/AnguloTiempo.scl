@@ -1,0 +1,20 @@
+﻿FUNCTION "AnguloTiempo" : Void
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      Velocidad : Real;
+      Angulo : Real;
+   END_VAR
+
+   VAR_OUTPUT 
+      Tiempo : Real;
+   END_VAR
+
+
+BEGIN
+	// FB_TiempoGiro - Cálculo del tiempo para girar un ángulo a una velocidad dada
+	// Fórmula: Tiempo = 366.99 * Velocidad^(-1.293) * (Angulo / 360.0)
+	
+	#Tiempo := 460 * (#Velocidad ** -0.981) * (#Angulo / 360.0);
+END_FUNCTION
+

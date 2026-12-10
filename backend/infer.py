@@ -1,13 +1,15 @@
 from __future__ import annotations
+
 import time
-import numpy as np
+from typing import Any
+
 import cv2
-from typing import Tuple, Optional, Dict, Any, List
+import numpy as np
 
 from .features import DinoV2Features
 from .patchcore import PatchCoreMemory
 from .roi_mask import build_mask
-from .utils import percentile, mm2_to_px2, px2_to_mm2
+from .utils import mm2_to_px2, percentile, px2_to_mm2
 
 
 class InferenceEngine:
@@ -19,11 +21,11 @@ class InferenceEngine:
     def __init__(self,
                  extractor: DinoV2Features,
                  memory: PatchCoreMemory,
-                 token_hw: Tuple[int, int],
+                 token_hw: tuple[int, int],
                  mm_per_px: float,
                  k: int = 1,
                  score_percentile: int = 99,
-                 memory_metadata: Optional[Dict[str, Any]] = None):
+                 memory_metadata: dict[str, Any] | None = None):
         self.extractor = extractor
         self.memory = memory
         self.token_hw = tuple(token_hw)  # (Ht, Wt) con el que se construyó la memoria
@@ -35,12 +37,12 @@ class InferenceEngine:
     def run(self,
             img_bgr: np.ndarray,
             *,
-            token_shape_expected: Optional[Tuple[int, int]] = None,
-            shape: Optional[Dict[str, Any]] = None,
+            token_shape_expected: tuple[int, int] | None = None,
+            shape: dict[str, Any] | None = None,
             blur_sigma: float = 1.0,
             area_mm2_thr: float = 1.0,
-            threshold: Optional[float] = None,
-            score_percentile: Optional[int] = None) -> Dict[str, Any]:
+            threshold: float | None = None,
+            score_percentile: int | None = None) -> dict[str, Any]:
         """
         Ejecuta una pasada de inferencia.
 
@@ -111,7 +113,7 @@ class InferenceEngine:
         heat_u8_masked = cv2.bitwise_and(heat_u8, heat_u8, mask=mask)
 
         # 8) Umbral + eliminación de islas pequeñas + contornos
-        regions: List[Dict[str, Any]] = []
+        regions: list[dict[str, Any]] = []
         thr_value = float(threshold) if threshold is not None else None
         if thr_value is not None:
             bin_img = np.zeros((H, W), dtype=np.uint8)
@@ -161,6 +163,6 @@ class InferenceEngine:
         }
 
 
-def contour_to_list(contour: np.ndarray) -> List[List[int]]:
+def contour_to_list(contour: np.ndarray) -> list[list[int]]:
     pts = contour.reshape(-1, 2)
     return [[int(x), int(y)] for x, y in pts]

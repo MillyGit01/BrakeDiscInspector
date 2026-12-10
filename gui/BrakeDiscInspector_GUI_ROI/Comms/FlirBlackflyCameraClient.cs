@@ -42,7 +42,12 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         public FlirBlackflyCameraClient(CameraConfig config)
         {
             Config = config ?? throw new ArgumentNullException(nameof(config));
-            _selector = config.Source?.Trim() ?? string.Empty;
+            var legacySourceSelector = LooksLikeFileSystemPath(config.Source)
+                ? string.Empty
+                : config.Source?.Trim() ?? string.Empty;
+            _selector = !string.IsNullOrWhiteSpace(config.SerialNumber)
+                ? config.SerialNumber.Trim()
+                : legacySourceSelector;
         }
 
         public CameraConfig Config { get; }
@@ -377,15 +382,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
         private string ResolveOutputPath(DateTimeOffset acquiredAt)
         {
-            var outputDirectory = Config.OutputDirectory;
-            if (string.IsNullOrWhiteSpace(outputDirectory))
-            {
-                outputDirectory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "BrakeDiscInspector",
-                    "captures");
-            }
-
+            var outputDirectory = Config.ResolveCaptureDirectory(_deviceSerial);
             var serial = string.IsNullOrWhiteSpace(_deviceSerial) ? "blackfly" : SanitizeFileComponent(_deviceSerial);
             return Path.Combine(outputDirectory, $"flir_{serial}_{acquiredAt:yyyyMMdd_HHmmss_fff}.png");
         }
@@ -831,6 +828,20 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             var invalid = Path.GetInvalidFileNameChars();
             var chars = value.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray();
             return new string(chars);
+        }
+
+        private static bool LooksLikeFileSystemPath(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return false;
+            }
+
+            var text = value.Trim();
+            return Path.IsPathRooted(text)
+                   || text.Contains('\\')
+                   || text.Contains('/')
+                   || text.Contains(":\\", StringComparison.Ordinal);
         }
 
         private static void DisposeObject(object? target)

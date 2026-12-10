@@ -83,20 +83,25 @@ def _reset_backend_state(tmp_path, monkeypatch):
         app_mod._CALIB_CACHE.clear()
 
 
-def test_simultaneous_dataset_saves_keep_all_images(tmp_path):
+def test_simultaneous_dataset_saves_keep_images_and_metadata(tmp_path):
     store = app_mod.ModelStore(tmp_path)
     images = [b"first image", b"second image", b"third image"]
+    extensions = [".png", ".jpg", ".png"]
 
-    def save(image):
-        return store.save_dataset_image("Master", "Pattern", "ok", image)
+    def save(image, extension):
+        path = store.save_dataset_image("Master", "Pattern", "ok", image, extension)
+        store.save_dataset_meta("Master", "Pattern", "ok", path.name, {"filename": path.name})
+        return path
 
     with patch("backend.storage.datetime") as clock:
         clock.now.return_value = datetime(2026, 1, 1)
         with ThreadPoolExecutor(max_workers=len(images)) as pool:
-            paths = list(pool.map(save, images))
+            paths = list(pool.map(save, images, extensions))
 
-    assert len(set(paths)) == len(images)
+    assert len({path.stem for path in paths}) == len(images)
     assert [path.read_bytes() for path in paths] == images
+    for path in paths:
+        assert store.load_dataset_meta("Master", "Pattern", "ok", path.name) == {"filename": path.name}
 
 
 def test_fit_ok_persists_memory(tmp_path, monkeypatch):

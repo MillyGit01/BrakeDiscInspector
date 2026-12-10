@@ -3,9 +3,10 @@ from __future__ import annotations
 import base64
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import numpy as np
 
@@ -557,21 +558,17 @@ class ModelStore:
     ) -> Path:
         directory = self._ds_dir(role_id, roi_id, label, recipe_id=recipe_id, create=True)
         suffix = ext.lower() if ext.startswith(".") else "." + ext.lower()
-        stamp = datetime.now()
-        while True:
-            path = directory / f"{stamp:%Y%m%d-%H%M%S-%f}{suffix}"
-            try:
-                output = path.open("xb")
-            except FileExistsError:
-                stamp += timedelta(microseconds=1)
-                continue
-            try:
-                with output:
-                    output.write(data)
-            except OSError:
-                path.unlink(missing_ok=True)
-                raise
-            return path
+        # Image and JSON sidecar share a stem, including across image formats.
+        stem = f"{datetime.now():%Y%m%d-%H%M%S-%f}-{uuid4().hex}"
+        path = directory / f"{stem}{suffix}"
+        output = path.open("xb")
+        try:
+            with output:
+                output.write(data)
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
+        return path
 
     def save_dataset_meta(
         self,

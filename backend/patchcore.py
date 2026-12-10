@@ -1,13 +1,18 @@
 from __future__ import annotations
+
 from typing import Any
 
 import numpy as np
 
 try:
-    import faiss  # type: ignore
-    _HAS_FAISS = True
-except Exception:
-    _HAS_FAISS = False
+    import faiss
+except (ImportError, OSError, RuntimeError, ValueError):
+    faiss = None
+
+
+def has_faiss() -> bool:
+    return faiss is not None
+
 
 NearestNeighbors = None  # type: ignore[assignment]
 _HAS_SKLEARN = False
@@ -21,7 +26,7 @@ def _get_sklearn_neighbors():
     _SKLEARN_IMPORT_ATTEMPTED = True
     try:
         from sklearn.neighbors import NearestNeighbors as SklearnNearestNeighbors
-    except Exception:
+    except (ImportError, OSError, RuntimeError, ValueError):
         _HAS_SKLEARN = False
         return None
     NearestNeighbors = SklearnNearestNeighbors
@@ -59,8 +64,7 @@ class PatchCoreMemory:
         self.coreset_rate = coreset_rate
         self._faiss_gpu_res: Any | None = None
         if index is None:
-            if _HAS_FAISS:
-                import faiss  # type: ignore
+            if faiss is not None:
 
                 index = faiss.IndexFlatL2(self.emb.shape[1])
                 index.add(self.emb)
@@ -74,14 +78,13 @@ class PatchCoreMemory:
                     raise RuntimeError("PatchCoreMemory not fitted: missing kNN index (FAISS/sklearn).")
 
     @staticmethod
-    def build(embeddings: np.ndarray, coreset_rate: float = 0.02, seed: int = 0) -> "PatchCoreMemory":
+    def build(embeddings: np.ndarray, coreset_rate: float = 0.02, seed: int = 0) -> PatchCoreMemory:
         E = l2_normalize(embeddings.astype(np.float32, copy=False))
         n = E.shape[0]
         m = max(1, int(np.ceil(n * coreset_rate)))
         idx = kcenter_greedy(E, m, seed=seed)
         C = E[idx]
-        if _HAS_FAISS:
-            import faiss  # type: ignore
+        if faiss is not None:
             index = faiss.IndexFlatL2(C.shape[1])
             index.add(C)
             return PatchCoreMemory(C, index=index, coreset_rate=coreset_rate)
@@ -93,10 +96,9 @@ class PatchCoreMemory:
         if self.index is None and self.nn is None:
             raise RuntimeError("PatchCoreMemory not fitted: missing kNN index (FAISS/sklearn).")
         if self.index is not None:
-            import faiss  # type: ignore
-            D, I = self.index.search(Q, 1)
+            D, _ = self.index.search(Q, 1)
             return np.sqrt(np.maximum(D[:, 0], 0.0))
         else:
             assert self.nn is not None
-            d, i = self.nn.kneighbors(Q, n_neighbors=1, return_distance=True)
+            d, _ = self.nn.kneighbors(Q, n_neighbors=1, return_distance=True)
             return d[:, 0]

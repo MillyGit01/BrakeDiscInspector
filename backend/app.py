@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import json
 import logging
 import numbers
@@ -6,23 +7,24 @@ import os
 import shutil
 import subprocess
 import sys
-import traceback
-import time
-import uuid
 import threading
-import datetime
+import time
+import traceback
+import uuid
 from collections import OrderedDict
+from collections.abc import Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Annotated, Any
 
-import numpy as np
 import cv2
+import numpy as np
 import torch
 
 try:
-    from fastapi import FastAPI, UploadFile, File, Form, Request, HTTPException
-    from fastapi.responses import JSONResponse, FileResponse
+    from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+    from fastapi.responses import FileResponse, JSONResponse
     from starlette.middleware.cors import CORSMiddleware
 except ModuleNotFoundError as exc:  # pragma: no cover - import guard
     missing = exc.name or "fastapi"
@@ -38,33 +40,33 @@ if __package__ in (None, ""):
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
 
-    from backend.features import DinoV2Features  # type: ignore[no-redef]
-    from backend.patchcore import PatchCoreMemory  # type: ignore[no-redef]
-    from backend.storage import ModelStore  # type: ignore[no-redef]
-    from backend.infer import InferenceEngine  # type: ignore[no-redef]
     from backend.calib import choose_threshold  # type: ignore[no-redef]
-    from backend.utils import ensure_dir, base64_from_bytes  # type: ignore[no-redef]
     from backend.diagnostics import (
         bind_request_id,
-        reset_request_id,
         diag_event,
-        init_diagnostics_logger,
         diagnostics_log_path,
+        init_diagnostics_logger,
+        reset_request_id,
     )  # type: ignore[no-redef]
+    from backend.features import DinoV2Features  # type: ignore[no-redef]
+    from backend.infer import InferenceEngine  # type: ignore[no-redef]
+    from backend.patchcore import PatchCoreMemory, has_faiss  # type: ignore[no-redef]
+    from backend.storage import ModelStore  # type: ignore[no-redef]
+    from backend.utils import base64_from_bytes, ensure_dir, utc_timestamp  # type: ignore[no-redef]
 else:
-    from .features import DinoV2Features
-    from .patchcore import PatchCoreMemory
-    from .storage import ModelStore
-    from .infer import InferenceEngine
     from .calib import choose_threshold
-    from .utils import ensure_dir, base64_from_bytes
     from .diagnostics import (
         bind_request_id,
-        reset_request_id,
         diag_event,
-        init_diagnostics_logger,
         diagnostics_log_path,
+        init_diagnostics_logger,
+        reset_request_id,
     )
+    from .features import DinoV2Features
+    from .infer import InferenceEngine
+    from .patchcore import PatchCoreMemory, has_faiss
+    from .storage import ModelStore
+    from .utils import base64_from_bytes, ensure_dir, utc_timestamp
 
 log = logging.getLogger(__name__)
 
@@ -103,7 +105,7 @@ def _env_int(name: str, default: int) -> int:
         return default
     try:
         return int(raw)
-    except Exception:
+    except ValueError:
         return default
 
 
@@ -112,7 +114,29 @@ def _env_bool(name: str, default: bool) -> bool:
     if raw is None or raw.strip() == "":
         return default
     return raw.strip().lower() in {"1", "true", "yes", "on"}
-app = FastAPI(title="Anomaly Backend (PatchCore + DINOv2)")
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    _init_diag_logger()
+    resolved_log_dir = str(_DIAG_LOG_DIR) if _DIAG_LOG_DIR is not None else "disabled"
+    resolved_log_file = (
+        str((_DIAG_LOG_DIR / "backend_diagnostics.jsonl").resolve()) if _DIAG_LOG_DIR is not None else "disabled"
+    )
+    diag_event(
+        "startup",
+        cwd=os.getcwd(),
+        resolved_log_dir=resolved_log_dir,
+        resolved_log_file=resolved_log_file,
+        models_dir=str(MODELS_DIR.resolve()),
+        env_BDI_GUI_LOG_DIR=os.getenv("BDI_GUI_LOG_DIR"),
+        env_LOCALAPPDATA=os.getenv("LOCALAPPDATA"),
+        is_wsl=is_wsl(),
+    )
+    yield
+
+
+app = FastAPI(title="Anomaly Backend (PatchCore + DINOv2)", lifespan=_lifespan)
 
 # --- CORS (solo afecta a clientes web / navegador) ---
 # Coma-separado, ej: "http://localhost:5173,http://127.0.0.1:5173"
@@ -122,7 +146,7 @@ if _raw and _raw.strip() != "*":
     origins = [o.strip() for o in _raw.split(",") if o.strip()]
 
 # Nota: allow_credentials no puede usarse con origins="*" (los navegadores lo bloquean).
-allow_credentials = False if origins == ["*"] else True
+allow_credentials = origins != ["*"]
 
 app.add_middleware(
     CORSMiddleware,
@@ -149,7 +173,7 @@ def is_wsl() -> bool:
         return True
     try:
         version_text = Path("/proc/version").read_text(encoding="utf-8").lower()
-    except Exception:
+    except (OSError, UnicodeError):
         return False
     return "microsoft" in version_text
 
@@ -177,7 +201,7 @@ def try_get_windows_localappdata_in_wsl() -> Path | None:
             timeout=2,
             text=True,
         ).strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError, UnicodeError):
         return None
     if not output or output.startswith("%") or (":\\" not in output and ":/" not in output):
         return None
@@ -191,8 +215,8 @@ def try_get_windows_localappdata_in_wsl() -> Path | None:
             ).strip()
             if translated:
                 return Path(translated)
-        except Exception:
-            pass
+        except (OSError, subprocess.SubprocessError, UnicodeError):
+            log.debug("wslpath failed for %s", output, exc_info=True)
     return _windows_to_wsl_path(output)
 
 
@@ -231,14 +255,14 @@ def _pick_writable_log_dir(primary: Path) -> Path | None:
     for log_dir in candidates:
         try:
             log_dir.mkdir(parents=True, exist_ok=True)
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
             log.warning("Failed to create log dir %s: %s", log_dir, exc)
             continue
         log_path = log_dir / "backend_diagnostics.jsonl"
         try:
             with open(log_path, "a", encoding="utf-8"):
                 pass
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
             log.warning("Failed to open diagnostics log file %s: %s", log_path, exc)
             continue
         return log_dir
@@ -259,7 +283,7 @@ def _init_diag_logger() -> None:
         init_diagnostics_logger(log_dir)
         _DIAG_LOG_DIR = log_dir
     except Exception as exc:
-        log.warning("Diagnostics logger initialization failed: %s", exc)
+        log.warning("Diagnostics logger initialization failed: %s", exc, exc_info=True)
         _DIAG_LOG_DIR = None
 
 
@@ -490,7 +514,7 @@ def _resolve_request_context_safe(request: Request, recipe_from_payload: str | N
 
     try:
         recipe_id_s = ModelStore._sanitize_recipe_id(recipe_id)
-    except Exception:
+    except ValueError:
         recipe_id_s = "default"
 
     return request_id, recipe_id_s
@@ -563,6 +587,7 @@ try:
     from backend.config import load_settings  # type: ignore
     SETTINGS = load_settings()
 except Exception:
+    log.warning("Could not load backend settings; using defaults", exc_info=True)
     SETTINGS = {
         "inference": {
             "coreset_rate": 0.10,
@@ -575,24 +600,6 @@ store: ModelStore = ModelStore(MODELS_DIR)
 
 MM_PER_PX_EPS = 1e-6
 
-
-@app.on_event("startup")
-def _startup_diag():
-    _init_diag_logger()
-    resolved_log_dir = str(_DIAG_LOG_DIR) if _DIAG_LOG_DIR is not None else "disabled"
-    resolved_log_file = (
-        str((_DIAG_LOG_DIR / "backend_diagnostics.jsonl").resolve()) if _DIAG_LOG_DIR is not None else "disabled"
-    )
-    diag_event(
-        "startup",
-        cwd=os.getcwd(),
-        resolved_log_dir=resolved_log_dir,
-        resolved_log_file=resolved_log_file,
-        models_dir=str(MODELS_DIR.resolve()),
-        env_BDI_GUI_LOG_DIR=os.getenv("BDI_GUI_LOG_DIR"),
-        env_LOCALAPPDATA=os.getenv("LOCALAPPDATA"),
-        is_wsl=is_wsl(),
-    )
 
 # Manual validation checklist (WSL + override):
 # 1) python app.py -> expect [diag] log dir: /mnt/c/Users/<user>/AppData/Local/BrakeDiscInspector/logs
@@ -607,7 +614,7 @@ if REQUIRE_CUDA and not torch.cuda.is_available():
 if torch.cuda.is_available():
     torch.backends.cudnn.benchmark = True
 
-# Carga única del extractor (congelado)
+# Carga Ãºnica del extractor (congelado)
 _FEATURE_MODEL_NAME = _env_str("BDI_FEATURE_MODEL_NAME", default="vit_small_patch14_dinov2.lvd142m")
 _FEATURE_INPUT_SIZE = _env_int("BDI_FEATURE_INPUT_SIZE", 448)
 _FEATURE_PATCH_SIZE = _env_int("BDI_FEATURE_PATCH_SIZE", 14)
@@ -647,21 +654,21 @@ log.info(
 @dataclass
 class _MemCacheEntry:
     mem: PatchCoreMemory
-    token_hw: Tuple[int, int]
-    metadata: Dict[str, Any]
+    token_hw: tuple[int, int]
+    metadata: dict[str, Any]
     mem_mtime: float
-    index_mtime: Optional[float]
+    index_mtime: float | None
 
 
 @dataclass
 class _CalibCacheEntry:
-    calib: Dict[str, Any]
+    calib: dict[str, Any]
     calib_mtime: float
 
 
 _CACHE_LOCK = threading.RLock()
-_MEM_CACHE: "OrderedDict[str, _MemCacheEntry]" = OrderedDict()
-_CALIB_CACHE: "OrderedDict[str, _CalibCacheEntry]" = OrderedDict()
+_MEM_CACHE: OrderedDict[str, _MemCacheEntry] = OrderedDict()
+_CALIB_CACHE: OrderedDict[str, _CalibCacheEntry] = OrderedDict()
 _FAISS_GPU_RESOURCES: dict[int, Any] = {}
 
 
@@ -675,16 +682,6 @@ def _get_faiss_gpu_resources(device_id: int):
     return res
 
 
-
-    raw = os.environ.get(name)
-    if raw is None or raw == "":
-        return int(default)
-    try:
-        return int(raw)
-    except Exception:
-        return int(default)
-
-
 _CACHE_MAX_ENTRIES = _env_int("BDI_CACHE_MAX_ENTRIES", 32)
 
 
@@ -692,7 +689,7 @@ def _cache_key(recipe_id: str, model_key: str, role_id: str, roi_id: str) -> str
     return f"{recipe_id}::{model_key}::{role_id}::{roi_id}"
 
 
-def _evict_lru(cache: "OrderedDict[str, Any]"):
+def _evict_lru(cache: OrderedDict[str, Any]):
     while len(cache) > _CACHE_MAX_ENTRIES:
         cache.popitem(last=False)
 
@@ -766,14 +763,12 @@ def _get_patchcore_memory_cached(role_id: str, roi_id: str, *, recipe_id: str, m
             get_num_gpus = getattr(faiss, "get_num_gpus", None)
             result: Any = get_num_gpus() if callable(get_num_gpus) else None
 
-            if isinstance(result, numbers.Integral):
-                ngpu = int(result)
-            elif isinstance(result, float):
+            if isinstance(result, (numbers.Integral, float)):
                 ngpu = int(result)
             elif isinstance(result, str):
                 try:
                     ngpu = int(float(result.strip()))
-                except Exception:
+                except (ValueError, OverflowError):
                     ngpu = 0
             else:
                 ngpu = 0
@@ -805,6 +800,7 @@ def _get_patchcore_memory_cached(role_id: str, roi_id: str, *, recipe_id: str, m
                             device_id=gpu_device,
                         )
                     except Exception as exc:
+                        log.warning("Unable to transfer FAISS index to GPU %s", gpu_device, exc_info=True)
                         idx = idx_cpu
                         gpu_res = None
                         diag_event(
@@ -936,7 +932,7 @@ def _ensure_recipe_mm_per_px(request_id: str, recipe_id: str, mm_per_px: float) 
         )
 
 
-def _parse_shape_value(raw: Any) -> Optional[Dict[str, Any]]:
+def _parse_shape_value(raw: Any) -> dict[str, Any] | None:
     if raw is None:
         return None
     if isinstance(raw, dict):
@@ -949,7 +945,7 @@ def _parse_shape_value(raw: Any) -> Optional[Dict[str, Any]]:
     return raw  # best-effort for unexpected types
 
 
-def _roi_index_guess(roi_id: str) -> Optional[int]:
+def _roi_index_guess(roi_id: str) -> int | None:
     value = (roi_id or "").strip().lower()
     for prefix in ("inspection-", "inspection_", "inspection "):
         if value.startswith(prefix):
@@ -973,29 +969,14 @@ def _dataset_summary(role_id: str, roi_id: str, *, recipe_id: str) -> dict[str, 
     }
 
 
-_FAISS_AVAILABLE: bool | None = None
-
-
-def _faiss_available() -> bool:
-    global _FAISS_AVAILABLE
-    if _FAISS_AVAILABLE is None:
-        try:
-            import faiss  # type: ignore  # noqa: F401
-
-            _FAISS_AVAILABLE = True
-        except Exception:
-            _FAISS_AVAILABLE = False
-    return bool(_FAISS_AVAILABLE)
-
-
 def _file_probe(path: Path | None) -> dict[str, Any]:
     if path is None:
         return {"exists": False, "size": None, "mtime_utc": None}
     try:
         stat = path.stat()
-        mtime = datetime.datetime.utcfromtimestamp(stat.st_mtime).isoformat() + "Z"
+        mtime = utc_timestamp(stat.st_mtime)
         return {"exists": path.exists(), "size": int(stat.st_size), "mtime_utc": mtime}
-    except Exception:
+    except (OSError, OverflowError, ValueError):
         return {"exists": False, "size": None, "mtime_utc": None}
 
 
@@ -1079,7 +1060,7 @@ def health(request: Request):
         import torch
 
         cuda_available = torch.cuda.is_available()
-    except Exception:
+    except (ImportError, OSError, RuntimeError):
         cuda_available = False
 
     request_id, recipe_id = _resolve_request_context(request)
@@ -1101,20 +1082,20 @@ def health(request: Request):
 @app.post("/fit_ok")
 def fit_ok(
     request: Request,
-    role_id: str = Form(...),
-    roi_id: str = Form(...),
-    mm_per_px: float = Form(...),
-    images: Optional[List[UploadFile]] = File(None),
-    memory_fit: bool = Form(False),
-    use_dataset: bool = Form(False),
-    recipe_id: Optional[str] = Form(None),
-    model_key: Optional[str] = Form(None),
+    role_id: Annotated[str, Form()],
+    roi_id: Annotated[str, Form()],
+    mm_per_px: Annotated[float, Form()],
+    images: Annotated[list[UploadFile] | None, File()] = None,
+    memory_fit: Annotated[bool, Form()] = False,
+    use_dataset: Annotated[bool, Form()] = False,
+    recipe_id: Annotated[str | None, Form()] = None,
+    model_key: Annotated[str | None, Form()] = None,
 ):
     """
     Acumula OKs para construir la memoria PatchCore (coreset + kNN).
-    Guarda (role_id, roi_id): memoria (embeddings), token grid y, si hay FAISS, el índice.
+    Guarda (role_id, roi_id): memoria (embeddings), token grid y, si hay FAISS, el Ã­ndice.
     """
-    t0: Optional[float] = None
+    t0: float | None = None
     try:
         request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
         model_key_effective = model_key or roi_id
@@ -1197,7 +1178,7 @@ def fit_ok(
         if not use_dataset and not images:
             return _fit_ok_error("No images provided")
 
-        all_emb: List[np.ndarray] = []
+        all_emb: list[np.ndarray] = []
         token_hw: tuple[int, int] | None = None
         _ensure_recipe_mm_per_px(request_id, recipe_resolved, mm_per_px)
 
@@ -1277,7 +1258,7 @@ def fit_ok(
             model_key=model_key_effective,
         )
 
-        # Persistir índice FAISS si está disponible
+        # Persistir Ã­ndice FAISS si estÃ¡ disponible
         index_path_written: str | None = None
         try:
             import faiss  # type: ignore
@@ -1292,8 +1273,10 @@ def fit_ok(
                         model_key=model_key_effective,
                     )
                 )
+        except ImportError:
+            log.debug("FAISS is unavailable; saved the embedding memory only")
         except Exception:
-            pass
+            log.warning("Could not save FAISS index for %s/%s", role_id, roi_id, exc_info=True)
 
         # Invalidate caches for this (recipe, model_key, role, roi) after re-fit
         _invalidate_memory_cache(recipe_resolved, model_key_effective, role_id, roi_id)
@@ -1334,6 +1317,7 @@ def fit_ok(
     except HTTPException:
         raise
     except Exception as e:
+        log.exception("fit_ok failed")
         request_id2, recipe_id2 = _resolve_request_context_safe(request, recipe_id)
         diag_event(
             "fit_ok.error",
@@ -1346,9 +1330,9 @@ def fit_ok(
         return JSONResponse(status_code=500, content={"error": str(e), "request_id": request_id2, "recipe_id": recipe_id2})
 
 @app.post("/calibrate_ng")
-async def calibrate_ng(payload: Dict[str, Any], request: Request):
+async def calibrate_ng(payload: dict[str, Any], request: Request):
     """
-    Fija umbral por ROI/rol con 0–3 NG.
+    Fija umbral por ROI/rol con 0â€“3 NG.
     Si hay NG: umbral entre p99(OK) y p5(NG). Si no: p99(OK).
     Devuelve siempre 'threshold' como float (nunca null).
     """
@@ -1463,6 +1447,7 @@ async def calibrate_ng(payload: Dict[str, Any], request: Request):
         diag_event("calibrate_ng.bad_request", request_id=request_id2, recipe_id=recipe_id2, error=str(e))
         return JSONResponse(status_code=400, content={"error": str(e), "request_id": request_id2, "recipe_id": recipe_id2})
     except Exception as e:
+        log.exception("calibrate_ng failed")
         request_id2, recipe_id2 = _resolve_request_context_safe(
             request,
             payload.get("recipe_id") if isinstance(payload, dict) else None,
@@ -1474,16 +1459,16 @@ async def calibrate_ng(payload: Dict[str, Any], request: Request):
 @app.post("/infer")
 def infer(
     request: Request,
-    role_id: str = Form(...),
-    roi_id: str = Form(...),
-    mm_per_px: float = Form(...),
-    image: UploadFile = File(...),
-    shape: Optional[str] = Form(None),
-    include_heatmap: Optional[bool] = Form(None),
-    recipe_id: Optional[str] = Form(None),
-    model_key: Optional[str] = Form(None),
+    role_id: Annotated[str, Form()],
+    roi_id: Annotated[str, Form()],
+    mm_per_px: Annotated[float, Form()],
+    image: Annotated[UploadFile, File()],
+    shape: Annotated[str | None, Form()] = None,
+    include_heatmap: Annotated[bool | None, Form()] = None,
+    recipe_id: Annotated[str | None, Form()] = None,
+    model_key: Annotated[str | None, Form()] = None,
 ):
-    t0: Optional[float] = None
+    t0: float | None = None
     try:
         request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
         model_key_effective = model_key or roi_id
@@ -1499,14 +1484,15 @@ def infer(
         _ensure_recipe_mm_per_px(request_id, recipe_resolved, mm_per_px)
         t0 = time.time()
 
-        import base64, json
+        import base64
+        import json
 
-        # 1) Imagen ROI canónica
+        # 1) Imagen ROI canÃ³nica
         img, image_len = _read_image_file_with_len(image)
         probe = probe_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
         calib = _get_calib_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
         thr = calib.get("threshold") if calib else None
-        faiss_available = _faiss_available()
+        faiss_available = has_faiss()
         has_fit_ok = bool(probe["memory_exists"] and (probe["index_exists"] or not faiss_available))
         diag_event(
             "infer.request",
@@ -1582,7 +1568,7 @@ def infer(
             )
         mem, token_hw_mem, metadata = cached
 
-        # 3) Calibración (obligatoria, también cacheada)
+        # 3) CalibraciÃ³n (obligatoria, tambiÃ©n cacheada)
         calib = calib or _get_calib_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
         thr = calib.get("threshold") if calib else None
         area_mm2_thr = calib.get("area_mm2_thr", SETTINGS.get("inference", {}).get("area_mm2_thr", 1.0)) if calib else SETTINGS.get("inference", {}).get("area_mm2_thr", 1.0)
@@ -1605,10 +1591,10 @@ def infer(
                 },
             )
 
-        # 4) Shape/máscara (opcional)
+        # 4) Shape/mÃ¡scara (opcional)
         shape_obj = json.loads(shape) if shape else None
 
-        # 5) Inferencia (1 sola extracción DINO por request)
+        # 5) Inferencia (1 sola extracciÃ³n DINO por request)
         engine = InferenceEngine(
             _extractor,
             mem,
@@ -1654,16 +1640,17 @@ def infer(
                 ok, buf = cv2.imencode(".png", heat_u8)
                 if ok:
                     heatmap_png_b64 = base64.b64encode(buf.tobytes()).decode("ascii")
-            except Exception:
+            except (cv2.error, TypeError, ValueError):
                 # PIL fallback (evita dependencias GL en algunos entornos)
-                from PIL import Image
                 import io
+
+                from PIL import Image
                 im = Image.fromarray(heat_u8)
                 bio = io.BytesIO()
                 im.save(bio, format="PNG")
                 heatmap_png_b64 = base64.b64encode(bio.getvalue()).decode("ascii")
 
-        # 7) Normalizar regiones (solo para visualización)
+        # 7) Normalizar regiones (solo para visualizaciÃ³n)
         normalized_regions = []
         for r in regions:
             if isinstance(r, dict):
@@ -1708,6 +1695,7 @@ def infer(
     except HTTPException:
         raise
     except Exception as e:
+        log.exception("infer failed")
         request_id2, recipe_id2 = _resolve_request_context_safe(request, recipe_id)
         diag_event(
             "infer.error",
@@ -1721,7 +1709,7 @@ def infer(
 
 
 @app.post("/infer_dataset")
-def infer_dataset(payload: Dict[str, Any], request: Request):
+def infer_dataset(payload: dict[str, Any], request: Request):
     try:
         _raw_recipe = payload.get("recipe_id")
         recipe_from_payload = _raw_recipe if isinstance(_raw_recipe, str) else None
@@ -1811,9 +1799,10 @@ def infer_dataset(payload: Dict[str, Any], request: Request):
                             ok, buf = cv2.imencode(".png", heat_u8)
                             if ok:
                                 heatmap_png_b64 = base64_from_bytes(buf.tobytes())
-                        except Exception:
-                            from PIL import Image
+                        except (cv2.error, TypeError, ValueError):
                             import io
+
+                            from PIL import Image
                             im = Image.fromarray(heat_u8)
                             bio = io.BytesIO()
                             im.save(bio, format="PNG")
@@ -1831,6 +1820,7 @@ def infer_dataset(payload: Dict[str, Any], request: Request):
                     if include_heatmap:
                         item["heatmap_png_base64"] = heatmap_png_b64
                 except Exception as exc:
+                    log.warning("Dataset inference failed for %s", fn, exc_info=True)
                     item["error"] = str(exc)
                     n_errors += 1
                 items.append(item)
@@ -1855,6 +1845,7 @@ def infer_dataset(payload: Dict[str, Any], request: Request):
         )
         return JSONResponse(status_code=400, content={"error": str(e), "request_id": request_id2, "recipe_id": recipe_id2})
     except Exception as e:
+        log.exception("infer_dataset failed")
         request_id2, recipe_id2 = _resolve_request_context_safe(
             request,
             payload.get("recipe_id") if isinstance(payload, dict) else None,
@@ -1863,7 +1854,7 @@ def infer_dataset(payload: Dict[str, Any], request: Request):
 
 
 @app.post("/calibrate_dataset")
-def calibrate_dataset(payload: Dict[str, Any], request: Request):
+def calibrate_dataset(payload: dict[str, Any], request: Request):
     try:
         _raw_recipe = payload.get("recipe_id")
         recipe_from_payload = _raw_recipe if isinstance(_raw_recipe, str) else None
@@ -1897,7 +1888,7 @@ def calibrate_dataset(payload: Dict[str, Any], request: Request):
         ok_scores: list[float] = []
         ng_scores: list[float] = []
 
-        def _score_for(label: str, filename: str) -> Optional[float]:
+        def _score_for(label: str, filename: str) -> float | None:
             try:
                 p = store.resolve_dataset_file_existing(role_id, roi_id, label, filename, recipe_id=recipe_resolved)
                 if p is None:
@@ -1927,6 +1918,7 @@ def calibrate_dataset(payload: Dict[str, Any], request: Request):
                 )
                 return float(res.get("score", 0.0))
             except Exception:
+                log.warning("Could not score calibration sample %s", filename, exc_info=True)
                 return None
 
         for fn in ok_files:
@@ -1958,7 +1950,7 @@ def calibrate_dataset(payload: Dict[str, Any], request: Request):
             "role_id": role_id,
             "roi_id": roi_id,
             "model_key": model_key,
-            "created_at_utc": datetime.datetime.utcnow().isoformat() + "Z",
+            "created_at_utc": utc_timestamp(),
         }
         store.save_calib(role_id, roi_id, calib, recipe_id=recipe_resolved, model_key=model_key)
         _invalidate_calib_cache(recipe_resolved, model_key, role_id, roi_id)
@@ -1985,6 +1977,7 @@ def calibrate_dataset(payload: Dict[str, Any], request: Request):
         )
         return JSONResponse(status_code=400, content={"error": str(e), "request_id": request_id2, "recipe_id": recipe_id2})
     except Exception as e:
+        log.exception("calibrate_dataset failed")
         request_id2, recipe_id2 = _resolve_request_context_safe(
             request,
             payload.get("recipe_id") if isinstance(payload, dict) else None,
@@ -1994,11 +1987,11 @@ def calibrate_dataset(payload: Dict[str, Any], request: Request):
 @app.post("/datasets/ok/upload")
 async def datasets_ok_upload(
     request: Request,
-    role_id: str = Form(...),
-    roi_id: str = Form(...),
-    images: List[UploadFile] = File(...),
-    metas: Optional[List[str]] = Form(None),
-    recipe_id: Optional[str] = Form(None),
+    role_id: Annotated[str, Form()],
+    roi_id: Annotated[str, Form()],
+    images: Annotated[list[UploadFile], File()],
+    metas: Annotated[list[str] | None, Form()] = None,
+    recipe_id: Annotated[str | None, Form()] = None,
 ):
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
     _attach_request_context(
@@ -2032,7 +2025,7 @@ async def datasets_ok_upload(
         meta_obj.setdefault("label", "ok")
         meta_obj.setdefault("filename", path.name)
         meta_obj.setdefault("recipe_id", recipe_resolved)
-        meta_obj.setdefault("created_at_utc", datetime.datetime.utcnow().isoformat() + "Z")
+        meta_obj.setdefault("created_at_utc", utc_timestamp())
 
         store.save_dataset_meta(role_id, roi_id, "ok", path.name, meta_obj, recipe_id=recipe_resolved)
     slog(
@@ -2051,11 +2044,11 @@ async def datasets_ok_upload(
 @app.post("/datasets/ng/upload")
 async def datasets_ng_upload(
     request: Request,
-    role_id: str = Form(...),
-    roi_id: str = Form(...),
-    images: List[UploadFile] = File(...),
-    metas: Optional[List[str]] = Form(None),
-    recipe_id: Optional[str] = Form(None),
+    role_id: Annotated[str, Form()],
+    roi_id: Annotated[str, Form()],
+    images: Annotated[list[UploadFile], File()],
+    metas: Annotated[list[str] | None, Form()] = None,
+    recipe_id: Annotated[str | None, Form()] = None,
 ):
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
     _attach_request_context(
@@ -2089,7 +2082,7 @@ async def datasets_ng_upload(
         meta_obj.setdefault("label", "ng")
         meta_obj.setdefault("filename", path.name)
         meta_obj.setdefault("recipe_id", recipe_resolved)
-        meta_obj.setdefault("created_at_utc", datetime.datetime.utcnow().isoformat() + "Z")
+        meta_obj.setdefault("created_at_utc", utc_timestamp())
 
         store.save_dataset_meta(role_id, roi_id, "ng", path.name, meta_obj, recipe_id=recipe_resolved)
     slog(
@@ -2106,7 +2099,7 @@ async def datasets_ng_upload(
 
 
 @app.get("/datasets/list")
-def datasets_list(request: Request, role_id: str, roi_id: str, recipe_id: Optional[str] = None):
+def datasets_list(request: Request, role_id: str, roi_id: str, recipe_id: str | None = None):
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
     _attach_request_context(
         request,
@@ -2155,7 +2148,7 @@ def datasets_get_file(
     roi_id: str,
     label: str,
     filename: str,
-    recipe_id: Optional[str] = None,
+    recipe_id: str | None = None,
 ):
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
     _attach_request_context(
@@ -2178,7 +2171,7 @@ def datasets_get_meta(
     roi_id: str,
     label: str,
     filename: str,
-    recipe_id: Optional[str] = None,
+    recipe_id: str | None = None,
 ):
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
     _attach_request_context(
@@ -2201,8 +2194,8 @@ def manifest(
     request: Request,
     role_id: str,
     roi_id: str,
-    recipe_id: Optional[str] = None,
-    model_key: Optional[str] = None,
+    recipe_id: str | None = None,
+    model_key: str | None = None,
 ):
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
     model_key_effective = model_key or roi_id
@@ -2235,8 +2228,8 @@ def state(
     request: Request,
     role_id: str,
     roi_id: str,
-    recipe_id: Optional[str] = None,
-    model_key: Optional[str] = None,
+    recipe_id: str | None = None,
+    model_key: str | None = None,
 ):
     """Lightweight readiness/status endpoint used by the GUI (optional)."""
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
@@ -2258,7 +2251,7 @@ def state(
         model_key=model_key_effective,
     )
     probe = probe_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
-    faiss_available = _faiss_available()
+    faiss_available = has_faiss()
     has_fit_ok = bool(probe["memory_exists"] and (probe["index_exists"] or not faiss_available))
     mem_present = store.load_memory(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective) is not None
     calib = store.load_calib(role_id, roi_id, default=None, recipe_id=recipe_resolved, model_key=model_key_effective)
@@ -2299,7 +2292,7 @@ def state(
 
 
 @app.delete("/datasets/file")
-def datasets_delete_file(request: Request, role_id: str, roi_id: str, label: str, filename: str, recipe_id: Optional[str] = None):
+def datasets_delete_file(request: Request, role_id: str, roi_id: str, label: str, filename: str, recipe_id: str | None = None):
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
     _attach_request_context(
         request,
@@ -2323,7 +2316,7 @@ def datasets_delete_file(request: Request, role_id: str, roi_id: str, label: str
 
 
 @app.delete("/datasets/clear")
-def datasets_clear_class(request: Request, role_id: str, roi_id: str, label: str, recipe_id: Optional[str] = None):
+def datasets_clear_class(request: Request, role_id: str, roi_id: str, label: str, recipe_id: str | None = None):
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
     _attach_request_context(
         request,
@@ -2365,13 +2358,6 @@ if __name__ == "__main__":
         port = 8000
 
     log.info("Starting backend service on %s:%s", host, port)
-
-    # Enable cuDNN autotuner for variable input sizes (improves latency on GPU)
-    try:
-        import torch  # type: ignore
-        torch.backends.cudnn.benchmark = True  # noqa: F401
-    except Exception:
-        pass
 
     import uvicorn
     uvicorn.run("backend.app:app", host=host, port=port, reload=False)

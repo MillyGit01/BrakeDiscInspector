@@ -1,8 +1,18 @@
-import numpy as np
-import time
-import json
-from pathlib import Path
 import base64
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+
+def utc_timestamp(epoch: float | None = None) -> str:
+    """Format an artifact timestamp as ISO 8601 UTC, preserving the Z suffix."""
+    utc = timezone.utc  # noqa: UP017 -- the CUDA container also runs on Python 3.10.
+    instant = datetime.now(utc) if epoch is None else datetime.fromtimestamp(epoch, utc)
+    return instant.isoformat().replace("+00:00", "Z")
+
 
 def now_ms() -> int:
     return int(time.time() * 1000)

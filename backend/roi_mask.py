@@ -1,5 +1,6 @@
-import numpy as np
 import cv2
+import numpy as np
+
 
 def mask_rect(h: int, w: int, x: int, y: int, ww: int, hh: int):
     m = np.zeros((h, w), np.uint8)
@@ -12,7 +13,7 @@ def mask_rect(h: int, w: int, x: int, y: int, ww: int, hh: int):
 
 def mask_circle(h: int, w: int, cx: float, cy: float, r: float):
     m = np.zeros((h, w), np.uint8)
-    cv2.circle(m, (int(round(cx)), int(round(cy))), int(round(r)), 255, thickness=-1, lineType=cv2.LINE_AA)
+    cv2.circle(m, (round(cx), round(cy)), round(r), 255, thickness=-1, lineType=cv2.LINE_AA)
     return m
 
 def mask_annulus(h: int, w: int, cx: float, cy: float, r: float, r_inner: float):

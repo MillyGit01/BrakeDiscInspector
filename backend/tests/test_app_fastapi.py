@@ -1,15 +1,18 @@
+import importlib.util
 import io
 import json
 import os
 import sys
 import types
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import patch
 
 import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
-
 
 # --- Stubs to keep CI light -------------------------------------------------
 # Avoid libGL dependency in CI (opencv-python-headless may not be installed)
@@ -30,6 +33,12 @@ if "cv2" not in sys.modules:  # pragma: no cover
     cv2_any.imdecode = _imdecode
     cv2_any.imencode = _imencode
     sys.modules["cv2"] = cv2_stub
+
+# The API checks CUDA at startup and in /health, even with a stub extractor.
+if importlib.util.find_spec("torch") is None:
+    torch_stub = types.ModuleType("torch")
+    cast(Any, torch_stub).cuda = SimpleNamespace(is_available=lambda: False)
+    sys.modules["torch"] = torch_stub
 
 # Lightweight stub for DinoV2 (avoid torch/timm in unit tests)
 if "backend.features" not in sys.modules:  # pragma: no cover
@@ -72,6 +81,22 @@ def _reset_backend_state(tmp_path, monkeypatch):
         app_mod._MEM_CACHE.clear()
     if hasattr(app_mod, "_CALIB_CACHE"):
         app_mod._CALIB_CACHE.clear()
+
+
+def test_simultaneous_dataset_saves_keep_all_images(tmp_path):
+    store = app_mod.ModelStore(tmp_path)
+    images = [b"first image", b"second image", b"third image"]
+
+    def save(image):
+        return store.save_dataset_image("Master", "Pattern", "ok", image)
+
+    with patch("backend.storage.datetime") as clock:
+        clock.now.return_value = datetime(2026, 1, 1)
+        with ThreadPoolExecutor(max_workers=len(images)) as pool:
+            paths = list(pool.map(save, images))
+
+    assert len(set(paths)) == len(images)
+    assert [path.read_bytes() for path in paths] == images
 
 
 def test_fit_ok_persists_memory(tmp_path, monkeypatch):

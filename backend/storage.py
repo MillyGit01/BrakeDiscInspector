@@ -3,18 +3,18 @@ from __future__ import annotations
 import base64
 import json
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-from datetime import datetime
+from typing import Any
 
 import numpy as np
 
-from .utils import ensure_dir, load_json, save_json
 from .diagnostics import diag_event
+from .utils import ensure_dir, load_json, save_json, utc_timestamp
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
-MemoryPayload = Tuple[np.ndarray, Tuple[int, int], Dict[str, Any]]
+MemoryPayload = tuple[np.ndarray, tuple[int, int], dict[str, Any]]
 
 
 def _is_image_file(p: Path) -> bool:
@@ -25,7 +25,7 @@ _RECIPE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 class ModelStore:
     # IDs reservados a nivel de API. No pueden ser usados por clientes como recipes válidos.
     # "last" se usa en la GUI como layout efímero (p.ej. last.layout.json) y nunca debe mapear a un recipe real.
-    _RESERVED_RECIPE_IDS = {"last"}
+    _RESERVED_RECIPE_IDS = frozenset({"last"})
     def __init__(self, root: Path):
         self.root = Path(root)
         ensure_dir(self.root)
@@ -55,7 +55,7 @@ class ModelStore:
         return s
 
     @staticmethod
-    def _sanitize_model_key(model_key: Optional[str]) -> str:
+    def _sanitize_model_key(model_key: str | None) -> str:
         if not model_key:
             return "default"
         cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", model_key).strip()
@@ -90,7 +90,7 @@ class ModelStore:
     def _legacy_dir(self, role_id: str, roi_id: str) -> Path:
         return self.root / self._sanitize(role_id) / self._sanitize(roi_id)
 
-    def resolve_models_dir(self, recipe_id: Optional[str], model_key: Optional[str], *, create: bool = True) -> Path:
+    def resolve_models_dir(self, recipe_id: str | None, model_key: str | None, *, create: bool = True) -> Path:
         recipe_safe = self._sanitize_recipe_id(recipe_id)
         key_safe = self._sanitize_model_key(model_key)
         base = self.root / "recipes" / recipe_safe / key_safe
@@ -98,35 +98,35 @@ class ModelStore:
             ensure_dir(base)
         return base
 
-    def _recipe_dir(self, recipe_id: Optional[str], *, create: bool = True) -> Path:
+    def _recipe_dir(self, recipe_id: str | None, *, create: bool = True) -> Path:
         recipe_safe = self._sanitize_recipe_id(recipe_id)
         base = self.root / "recipes" / recipe_safe
         if create:
             ensure_dir(base)
         return base
 
-    def _recipe_meta_path(self, recipe_id: Optional[str], *, create: bool = True) -> Path:
+    def _recipe_meta_path(self, recipe_id: str | None, *, create: bool = True) -> Path:
         return self._recipe_dir(recipe_id, create=create) / "recipe_meta.json"
 
-    def load_recipe_meta(self, recipe_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    def load_recipe_meta(self, recipe_id: str | None) -> dict[str, Any] | None:
         path = self._recipe_meta_path(recipe_id, create=False)
         if not path.exists():
             return None
         return load_json(path, default=None)
 
-    def save_recipe_meta(self, recipe_id: Optional[str], meta: Dict[str, Any]) -> Path:
+    def save_recipe_meta(self, recipe_id: str | None, meta: dict[str, Any]) -> Path:
         path = self._recipe_meta_path(recipe_id, create=True)
         save_json(path, meta)
         return path
 
-    def ensure_recipe_mm_per_px(self, recipe_id: Optional[str], mm_per_px: float, *, tol: float | None = None) -> float:
+    def ensure_recipe_mm_per_px(self, recipe_id: str | None, mm_per_px: float, *, tol: float | None = None) -> float:
         recipe_safe = self._sanitize_recipe_id(recipe_id)
         mm_value = float(mm_per_px)
         meta = self.load_recipe_meta(recipe_safe)
         if meta is None:
             meta = {
                 "mm_per_px": mm_value,
-                "created_at_utc": datetime.utcnow().isoformat() + "Z",
+                "created_at_utc": utc_timestamp(),
             }
             self.save_recipe_meta(recipe_safe, meta)
             return mm_value
@@ -134,7 +134,7 @@ class ModelStore:
         expected = meta.get("mm_per_px")
         if expected is None:
             meta["mm_per_px"] = mm_value
-            meta.setdefault("created_at_utc", datetime.utcnow().isoformat() + "Z")
+            meta.setdefault("created_at_utc", utc_timestamp())
             self.save_recipe_meta(recipe_safe, meta)
             return mm_value
 
@@ -151,7 +151,7 @@ class ModelStore:
 
         return expected_value
 
-    def _find_recipe_dir_case_insensitive(self, recipe_safe: str) -> Optional[str]:
+    def _find_recipe_dir_case_insensitive(self, recipe_safe: str) -> str | None:
         """Return existing recipe directory name on disk matching recipe_safe ignoring case."""
         recipes_root = self.root / "recipes"
         if not recipes_root.exists():
@@ -168,8 +168,8 @@ class ModelStore:
         self,
         role_id: str,
         roi_id: str,
-        recipe_id: Optional[str],
-        model_key: Optional[str],
+        recipe_id: str | None,
+        model_key: str | None,
         *,
         create: bool = True,
     ) -> Path:
@@ -179,8 +179,8 @@ class ModelStore:
         self,
         role_id: str,
         roi_id: str,
-        recipe_id: Optional[str],
-        model_key: Optional[str],
+        recipe_id: str | None,
+        model_key: str | None,
         *,
         create: bool = True,
     ) -> Path:
@@ -190,8 +190,8 @@ class ModelStore:
         self,
         role_id: str,
         roi_id: str,
-        recipe_id: Optional[str],
-        model_key: Optional[str],
+        recipe_id: str | None,
+        model_key: str | None,
         *,
         create: bool = True,
     ) -> Path:
@@ -202,8 +202,8 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
+        recipe_id: str | None = None,
+        model_key: str | None = None,
         create: bool = False,
     ) -> Path:
         model_key_effective = model_key or roi_id
@@ -214,8 +214,8 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
+        recipe_id: str | None = None,
+        model_key: str | None = None,
         create: bool = False,
     ) -> Path:
         model_key_effective = model_key or roi_id
@@ -226,8 +226,8 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
+        recipe_id: str | None = None,
+        model_key: str | None = None,
         create: bool = False,
     ) -> Path:
         model_key_effective = model_key or roi_id
@@ -239,9 +239,9 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
-    ) -> Optional[Path]:
+        recipe_id: str | None = None,
+        model_key: str | None = None,
+    ) -> Path | None:
         model_key_effective = model_key or roi_id
         recipe_safe = self._sanitize_recipe_id(recipe_id)
         probed: list[dict[str, Any]] = []
@@ -251,15 +251,14 @@ class ModelStore:
             return new_path
 
         # Backwards-compat: if recipe folder exists with different casing, try it before fallback.
-        if recipe_id:
-            if recipe_safe != "default":
-                alt_recipe_dir = self._find_recipe_dir_case_insensitive(recipe_safe)
-                if alt_recipe_dir and alt_recipe_dir != recipe_safe:
-                    alt_base = self.root / "recipes" / alt_recipe_dir / self._sanitize_model_key(model_key_effective)
-                    alt_path = alt_base / f"{self._base_name(role_id, roi_id)}.npz"
-                    probed.append({"path": str(alt_path), "exists": alt_path.exists()})
-                    if alt_path.exists():
-                        return alt_path
+        if recipe_id and recipe_safe != "default":
+            alt_recipe_dir = self._find_recipe_dir_case_insensitive(recipe_safe)
+            if alt_recipe_dir and alt_recipe_dir != recipe_safe:
+                alt_base = self.root / "recipes" / alt_recipe_dir / self._sanitize_model_key(model_key_effective)
+                alt_path = alt_base / f"{self._base_name(role_id, roi_id)}.npz"
+                probed.append({"path": str(alt_path), "exists": alt_path.exists()})
+                if alt_path.exists():
+                    return alt_path
 
         # fallback: default recipe path
         if recipe_id and recipe_safe != "default":
@@ -293,9 +292,9 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
-    ) -> Optional[Path]:
+        recipe_id: str | None = None,
+        model_key: str | None = None,
+    ) -> Path | None:
         model_key_effective = model_key or roi_id
         recipe_safe = self._sanitize_recipe_id(recipe_id)
         probed: list[dict[str, Any]] = []
@@ -304,15 +303,14 @@ class ModelStore:
         if new_path.exists():
             return new_path
 
-        if recipe_id:
-            if recipe_safe != "default":
-                alt_recipe_dir = self._find_recipe_dir_case_insensitive(recipe_safe)
-                if alt_recipe_dir and alt_recipe_dir != recipe_safe:
-                    alt_base = self.root / "recipes" / alt_recipe_dir / self._sanitize_model_key(model_key_effective)
-                    alt_path = alt_base / f"{self._base_name(role_id, roi_id)}_index.faiss"
-                    probed.append({"path": str(alt_path), "exists": alt_path.exists()})
-                    if alt_path.exists():
-                        return alt_path
+        if recipe_id and recipe_safe != "default":
+            alt_recipe_dir = self._find_recipe_dir_case_insensitive(recipe_safe)
+            if alt_recipe_dir and alt_recipe_dir != recipe_safe:
+                alt_base = self.root / "recipes" / alt_recipe_dir / self._sanitize_model_key(model_key_effective)
+                alt_path = alt_base / f"{self._base_name(role_id, roi_id)}_index.faiss"
+                probed.append({"path": str(alt_path), "exists": alt_path.exists()})
+                if alt_path.exists():
+                    return alt_path
 
         if recipe_id and recipe_safe != "default":
             default_path = self._index_path(role_id, roi_id, "default", model_key_effective, create=False)
@@ -345,9 +343,9 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
-    ) -> Optional[Path]:
+        recipe_id: str | None = None,
+        model_key: str | None = None,
+    ) -> Path | None:
         model_key_effective = model_key or roi_id
         recipe_safe = self._sanitize_recipe_id(recipe_id)
         probed: list[dict[str, Any]] = []
@@ -356,15 +354,14 @@ class ModelStore:
         if new_path.exists():
             return new_path
 
-        if recipe_id:
-            if recipe_safe != "default":
-                alt_recipe_dir = self._find_recipe_dir_case_insensitive(recipe_safe)
-                if alt_recipe_dir and alt_recipe_dir != recipe_safe:
-                    alt_base = self.root / "recipes" / alt_recipe_dir / self._sanitize_model_key(model_key_effective)
-                    alt_path = alt_base / f"{self._base_name(role_id, roi_id)}_calib.json"
-                    probed.append({"path": str(alt_path), "exists": alt_path.exists()})
-                    if alt_path.exists():
-                        return alt_path
+        if recipe_id and recipe_safe != "default":
+            alt_recipe_dir = self._find_recipe_dir_case_insensitive(recipe_safe)
+            if alt_recipe_dir and alt_recipe_dir != recipe_safe:
+                alt_base = self.root / "recipes" / alt_recipe_dir / self._sanitize_model_key(model_key_effective)
+                alt_path = alt_base / f"{self._base_name(role_id, roi_id)}_calib.json"
+                probed.append({"path": str(alt_path), "exists": alt_path.exists()})
+                if alt_path.exists():
+                    return alt_path
 
         if recipe_id and recipe_safe != "default":
             default_path = self._calib_path(role_id, roi_id, "default", model_key_effective, create=False)
@@ -408,7 +405,7 @@ class ModelStore:
                     meta_str = str(meta_raw)
                 try:
                     metadata = json.loads(meta_str)
-                except Exception:
+                except json.JSONDecodeError:
                     metadata = {}
         return emb, (H, W), metadata
 
@@ -417,11 +414,11 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         embeddings: np.ndarray,
-        token_hw: Tuple[int, int],
-        metadata: Optional[Dict[str, Any]] = None,
+        token_hw: tuple[int, int],
+        metadata: dict[str, Any] | None = None,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
+        recipe_id: str | None = None,
+        model_key: str | None = None,
     ):
         """
         Guarda la memoria (embeddings coreset L2-normalizados) y la forma del grid de tokens.
@@ -443,9 +440,9 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
-    ) -> Optional[MemoryPayload]:
+        recipe_id: str | None = None,
+        model_key: str | None = None,
+    ) -> MemoryPayload | None:
         """
         Carga (embeddings, (Ht, Wt), metadata) o None si no existe.
 
@@ -460,24 +457,24 @@ class ModelStore:
             return None
         return self._load_memory_from_path(path)
 
-    def save_index_blob(self, role_id: str, roi_id: str, blob: bytes, *, recipe_id: Optional[str] = None, model_key: Optional[str] = None) -> Path:
+    def save_index_blob(self, role_id: str, roi_id: str, blob: bytes, *, recipe_id: str | None = None, model_key: str | None = None) -> Path:
         ensure_dir(self.root)
         path = self._index_path(role_id, roi_id, recipe_id, model_key or roi_id)
         path.write_bytes(blob)
         return path
 
-    def load_index_blob(self, role_id: str, roi_id: str, *, recipe_id: Optional[str] = None, model_key: Optional[str] = None) -> Optional[bytes]:
+    def load_index_blob(self, role_id: str, roi_id: str, *, recipe_id: str | None = None, model_key: str | None = None) -> bytes | None:
         path = self.resolve_index_path_existing(role_id, roi_id, recipe_id=recipe_id, model_key=model_key)
         if path is None:
             return None
         return path.read_bytes()
 
-    def save_calib(self, role_id: str, roi_id: str, data: dict, *, recipe_id: Optional[str] = None, model_key: Optional[str] = None) -> Path:
+    def save_calib(self, role_id: str, roi_id: str, data: dict, *, recipe_id: str | None = None, model_key: str | None = None) -> Path:
         path = self._calib_path(role_id, roi_id, recipe_id, model_key or roi_id)
         save_json(path, data)
         return path
 
-    def load_calib(self, role_id: str, roi_id: str, default=None, *, recipe_id: Optional[str] = None, model_key: Optional[str] = None):
+    def load_calib(self, role_id: str, roi_id: str, default=None, *, recipe_id: str | None = None, model_key: str | None = None):
         path = self.resolve_calib_path_existing(role_id, roi_id, recipe_id=recipe_id, model_key=model_key)
         if path is None:
             return default
@@ -485,14 +482,14 @@ class ModelStore:
 
     # --- Dataset helpers (recipe-aware) -------------------------------------
 
-    def _datasets_root(self, recipe_id: Optional[str], *, create: bool) -> Path:
+    def _datasets_root(self, recipe_id: str | None, *, create: bool) -> Path:
         recipe_safe = self._sanitize_recipe_id(recipe_id)
         base = self.root / "recipes" / recipe_safe / "datasets"
         if create:
             ensure_dir(base)
         return base
 
-    def _ds_base_dir_new(self, role_id: str, roi_id: str, recipe_id: Optional[str], *, create: bool) -> Path:
+    def _ds_base_dir_new(self, role_id: str, roi_id: str, recipe_id: str | None, *, create: bool) -> Path:
         base = self._datasets_root(recipe_id, create=create)
         p = base / self._base_name(role_id, roi_id)
         if create:
@@ -503,7 +500,7 @@ class ModelStore:
         # Legacy layout (pre-recipe): models/datasets/<role>/<roi>/<ok|ng>/*
         return self.root / "datasets" / role_id / roi_id
 
-    def resolve_dataset_base_existing(self, role_id: str, roi_id: str, *, recipe_id: Optional[str] = None) -> Optional[Path]:
+    def resolve_dataset_base_existing(self, role_id: str, roi_id: str, *, recipe_id: str | None = None) -> Path | None:
         """
         Devuelve el directorio base de dataset existente para (role, roi) siguiendo este orden:
           1) recipe actual (nuevo layout),
@@ -539,7 +536,7 @@ class ModelStore:
 
         return None
 
-    def _ds_dir(self, role_id: str, roi_id: str, label: str, *, recipe_id: Optional[str] = None, create: bool = True) -> Path:
+    def _ds_dir(self, role_id: str, roi_id: str, label: str, *, recipe_id: str | None = None, create: bool = True) -> Path:
         """Devuelve el directorio de clase (ok|ng) para guardar. Crea carpetas por defecto."""
         lbl = self._sanitize_label(label)
         base = self._ds_base_dir_new(role_id, roi_id, recipe_id, create=create)
@@ -556,13 +553,25 @@ class ModelStore:
         data: bytes,
         ext: str = ".png",
         *,
-        recipe_id: Optional[str] = None,
+        recipe_id: str | None = None,
     ) -> Path:
-        ts = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        ext = ext if ext.startswith(".") else "." + ext
-        path = self._ds_dir(role_id, roi_id, label, recipe_id=recipe_id, create=True) / f"{ts}{ext.lower()}"
-        path.write_bytes(data)
-        return path
+        directory = self._ds_dir(role_id, roi_id, label, recipe_id=recipe_id, create=True)
+        suffix = ext.lower() if ext.startswith(".") else "." + ext.lower()
+        stamp = datetime.now()
+        while True:
+            path = directory / f"{stamp:%Y%m%d-%H%M%S-%f}{suffix}"
+            try:
+                output = path.open("xb")
+            except FileExistsError:
+                stamp += timedelta(microseconds=1)
+                continue
+            try:
+                with output:
+                    output.write(data)
+            except OSError:
+                path.unlink(missing_ok=True)
+                raise
+            return path
 
     def save_dataset_meta(
         self,
@@ -631,9 +640,9 @@ class ModelStore:
             return default
         return load_json(mp, default=default)
 
-    def list_dataset(self, role_id: str, roi_id: str, *, recipe_id: Optional[str] = None) -> Dict[str, Any]:
+    def list_dataset(self, role_id: str, roi_id: str, *, recipe_id: str | None = None) -> dict[str, Any]:
         base = self.resolve_dataset_base_existing(role_id, roi_id, recipe_id=recipe_id)
-        out: Dict[str, Any] = {"role_id": role_id, "roi_id": roi_id, "classes": {}}
+        out: dict[str, Any] = {"role_id": role_id, "roi_id": roi_id, "classes": {}}
         if base is None or not base.exists():
             return out
         for cls in ["ok", "ng"]:
@@ -644,7 +653,7 @@ class ModelStore:
                 out["classes"][cls] = {"count": len(imgs), "files": imgs, "meta": meta_map}
         return out
 
-    def delete_dataset_file(self, role_id: str, roi_id: str, label: str, filename: str, *, recipe_id: Optional[str] = None) -> bool:
+    def delete_dataset_file(self, role_id: str, roi_id: str, label: str, filename: str, *, recipe_id: str | None = None) -> bool:
         base = self.resolve_dataset_base_existing(role_id, roi_id, recipe_id=recipe_id)
         if base is None:
             return False
@@ -660,7 +669,7 @@ class ModelStore:
             mp.unlink()
         return deleted
 
-    def clear_dataset_class(self, role_id: str, roi_id: str, label: str, *, recipe_id: Optional[str] = None) -> int:
+    def clear_dataset_class(self, role_id: str, roi_id: str, label: str, *, recipe_id: str | None = None) -> int:
         base = self.resolve_dataset_base_existing(role_id, roi_id, recipe_id=recipe_id)
         if base is None:
             return 0
@@ -680,9 +689,9 @@ class ModelStore:
         role_id: str,
         roi_id: str,
         *,
-        recipe_id: Optional[str] = None,
-        model_key: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        recipe_id: str | None = None,
+        model_key: str | None = None,
+    ) -> dict[str, Any]:
         model_key_effective = model_key or roi_id
         return {
             "role_id": role_id,

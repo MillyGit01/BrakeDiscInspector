@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 
 
@@ -15,7 +13,7 @@ def _as_1d_finite(arr) -> np.ndarray:
     return x[np.isfinite(x)]
 
 
-def choose_threshold(ok_scores: np.ndarray, ng_scores: Optional[np.ndarray] = None, percentile: int = 99) -> float:
+def choose_threshold(ok_scores: np.ndarray, ng_scores: np.ndarray | None = None, percentile: int = 99) -> float:
     """
     Devuelve un umbral sugerido a partir de:
       - p{percentile} de los OK (por defecto p99),

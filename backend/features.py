@@ -1,26 +1,26 @@
 # backend/features.py  (Option 2 robust: resize pos_embed manually + reset each call)
 from __future__ import annotations
 
-import io
 import inspect
+import io
 import logging
 import os
 import threading
+from collections.abc import Iterable
 from contextlib import nullcontext
-from typing import Any, Iterable, Optional, Tuple, Union, cast
+from typing import Any, cast
 
 import numpy as np
-from PIL import Image
-
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
 import timm
+import torch
+import torch.nn.functional as F
+from PIL import Image
+from torch import nn
 
 log = logging.getLogger(__name__)
 
 # Pillow compatibility: Image.Resampling exists in newer versions.
-_BICUBIC = getattr(getattr(Image, "Resampling", Image), "BICUBIC")
+_BICUBIC = getattr(Image, "Resampling", Image).BICUBIC
 
 
 class DinoV2Features:
@@ -40,13 +40,13 @@ class DinoV2Features:
         self,
         model_name: str = "vit_small_patch14_dinov2.lvd142m",
         input_size: int = 1036,                 # múltiplo de 14 (por ser ViT/14)
-        out_indices: Optional[Iterable[int]] = (9, 10, 11),
-        device: Optional[Union[str, torch.device]] = None,   # "auto", "cpu", "cuda[:0]", "mps"
+        out_indices: Iterable[int] | None = (9, 10, 11),
+        device: str | torch.device | None = None,   # "auto", "cpu", "cuda[:0]", "mps"
         half: bool = False,
         imagenet_norm: bool = True,
         pool: str = "none",                     # "none" | "mean"
         dynamic_input: bool = False,            # False => fuerza tamaño fijo; True => acepta HxW múltiplos de patch
-        patch_size: Optional[int] = None,       # si se pasa, fuerza el valor de patch
+        patch_size: int | None = None,       # si se pasa, fuerza el valor de patch
         pretrained: bool = True,
         **_,
     ) -> None:
@@ -180,7 +180,7 @@ class DinoV2Features:
             target = int(self.input_size)
             w, h = pil.size
             scale = min(target / w, target / h)
-            nw, nh = int(round(w * scale)), int(round(h * scale))
+            nw, nh = round(w * scale), round(h * scale)
             pil_resized = pil.resize((nw, nh), _BICUBIC)
             canvas = Image.new("RGB", (target, target), (0, 0, 0))
             left = (target - nw) // 2
@@ -256,7 +256,7 @@ class DinoV2Features:
             # grid actual del pos_embed (g_old x g_old)
             g_old = int(grid.shape[1] ** 0.5)
             grid = grid[:, : g_old * g_old, :]                   # seguridad
-            B, N, C = grid.shape
+            B, _, C = grid.shape
 
             # (1, HW, C) -> (1, C, g_old, g_old)
             grid_2d = grid.reshape(B, g_old, g_old, C).permute(0, 3, 1, 2).contiguous()
@@ -343,7 +343,7 @@ class DinoV2Features:
 
         # 1) Asegurar tamaño de entrada (fijo / sincronizado) y adaptar pos_embed
         x, _ = self._prepare_input_size(self.model, x)
-        htok, wtok, expected_N = _expected_grid(x)
+        _, _, expected_N = _expected_grid(x)
 
         amp_ctx = (
             torch.autocast(device_type="cuda", dtype=torch.float16)
@@ -391,7 +391,7 @@ class DinoV2Features:
                         return out[0]  # (N, C_out)
                 except Exception as ex:
                     # Fallback limpio a forward_features
-                    log.debug("[features] fallback intermedias -> forward_features: %s", ex)
+                    log.debug("[features] fallback intermedias -> forward_features: %s", ex, exc_info=True)
 
             # 3) forward_features (fallback o seleccionado)
             feats_any = self.model.forward_features(x)
@@ -438,7 +438,7 @@ class DinoV2Features:
             "pool": self.pool,
         }
 
-    def assert_token_shape(self, expected: Tuple[int, int], got: Tuple[int, int], ctx: str = ""):
+    def assert_token_shape(self, expected: tuple[int, int], got: tuple[int, int], ctx: str = ""):
         if expected and tuple(expected) != tuple(got):
             raise RuntimeError(
                 f"TokenShape mismatch{(' @' + ctx) if ctx else ''}: {got} != {expected}. "

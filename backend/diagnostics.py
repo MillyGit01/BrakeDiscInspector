@@ -31,7 +31,7 @@ def init_diagnostics_logger(log_dir: Path, *, filename: str = "backend_diagnosti
         _DIAG_LOGGER = logger
         _DIAG_LOG_PATH = log_path
         return log_dir
-    except Exception:
+    except (OSError, ValueError):
         _DIAG_LOGGER = None
         _DIAG_LOG_PATH = None
         return None
@@ -64,5 +64,5 @@ def diag_event(event: str, **fields: Any) -> None:
     payload.update(fields)
     try:
         _DIAG_LOGGER.info(json.dumps(payload, ensure_ascii=False))
-    except Exception:
+    except (TypeError, ValueError, OSError, RecursionError):
         return

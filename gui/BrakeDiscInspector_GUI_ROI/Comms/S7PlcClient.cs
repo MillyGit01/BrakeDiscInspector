@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using BrakeDiscInspector_GUI_ROI.Util;
@@ -28,6 +29,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
         public PlcConfig Config { get; }
 
+        internal string? ConnectionFailureReason { get; private set; }
+
         public bool IsConnected => !_disposed && _plc.IsConnected;
 
         public IReadOnlyList<PlcSignalDefinition> SignalDefinitions => PlcSignals.Definitions;
@@ -45,6 +48,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                         return;
                     }
 
+                    ConnectionFailureReason = null;
                     try
                     {
                         _plc.Open();
@@ -52,6 +56,10 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     }
                     catch (Exception ex)
                     {
+                        if (ex.GetBaseException() is SocketException { SocketErrorCode: SocketError.AccessDenied })
+                        {
+                            ConnectionFailureReason = "Windows ha bloqueado la conexión al PLC. Comprueba que la ruta usa Ethernet.";
+                        }
                         GuiLog.Error($"[plc] Connect failed to {Config.IpAddress}", ex);
                         try
                         {

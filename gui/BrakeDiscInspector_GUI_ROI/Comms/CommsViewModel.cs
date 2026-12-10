@@ -827,7 +827,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 await _client.ConnectAsync().ConfigureAwait(false);
                 if (!_client.IsConnected)
                 {
-                    ConnectionStatus = $"Disconnected: cannot reach PLC {PlcIpAddress}:102";
+                    ConnectionStatus = (_client as S7PlcClient)?.ConnectionFailureReason
+                        ?? $"Disconnected: cannot reach PLC {PlcIpAddress}:102";
                     GuiLog.Warn($"[plc] Connection unavailable ip={PlcIpAddress} rack={Rack} slot={Slot} port=102");
                     return;
                 }

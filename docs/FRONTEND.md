@@ -6,6 +6,8 @@ This document describes the WPF GUI under `gui/` as implemented in the repositor
 
 The dashboard opens in Spanish and supports light and dark themes. Select **Vista clásica** to return to the original controls or **Dashboard** to switch back. **Ctrl+Shift+D** switches views in the current window, including while editing. The same image, ROI editor and workflow stay alive when switching. Launch the executable with `--classic` or `--dashboard` to override the saved view for one session. View and dashboard theme preferences live in `%LOCALAPPDATA%\BrakeDiscInspector\dashboard.json`.
 
+The exact laboratory appearance is saved in `config/perfil-visual-laboratorio/`. To restore it on another Windows installation, close the inspector, back up any existing `dashboard.json` and `gui_setup.json` in `%LOCALAPPDATA%\BrakeDiscInspector`, then copy both files from the saved profile to that directory and open the inspector.
+
 | Dashboard destination | Existing tools |
 |---|---|
 | Operación · Resumen | Active recipe, inspection scale, latest verdict per ROI and live equipment status |

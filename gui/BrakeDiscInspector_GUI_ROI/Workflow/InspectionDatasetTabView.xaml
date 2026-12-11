@@ -6,101 +6,94 @@
              xmlns:m="clr-namespace:BrakeDiscInspector_GUI_ROI.Models"
              xmlns:w="clr-namespace:BrakeDiscInspector_GUI_ROI.Workflow"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-             mc:Ignorable="d"
-             d:DesignHeight="420"
-             d:DesignWidth="480">
+             mc:Ignorable="d" d:DesignHeight="700" d:DesignWidth="480">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource {x:Type ui:Button}}">
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ui:Button}">
+                        <Border x:Name="Chrome" Padding="{TemplateBinding Padding}" CornerRadius="5"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" SnapsToDevicePixels="True">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        TextElement.Foreground="{TemplateBinding Foreground}">
+                                <ContentPresenter Content="{TemplateBinding Icon}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource UI.Brush.ButtonBackgroundHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource UI.Brush.ControlBackgroundHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource UI.Brush.Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ForegroundMuted}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
-    <Grid Margin="0,8,0,0">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
 
-        <StackPanel Orientation="Horizontal" Margin="0,10,0,10">
-            <TextBlock Text="Name" Width="70" VerticalAlignment="Center"/>
-            <TextBox Text="{Binding Name}" Width="200" Margin="0,0,12,0"/>
-        </StackPanel>
-
-        <CheckBox Grid.Row="1" Content="Enabled" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,8,0,0"/>
-
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,10,0,10">
-            <TextBlock Text="ModelKey" Width="70" VerticalAlignment="Center"/>
-            <TextBox Text="{Binding ModelKey}" Width="220" Margin="0,0,12,0"/>
-        </StackPanel>
-
-        <CheckBox Grid.Row="3" Content="Memory fit" IsChecked="{Binding TrainMemoryFit}" VerticalAlignment="Center" Margin="0,8,0,0"/>
-
-        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,10,0,10">
-            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                <TextBlock Text="Anchor master:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <ComboBox Width="90"
-                          SelectedValuePath="Tag"
-                          SelectedValue="{Binding AnchorMaster, Mode=TwoWay}">
-                    <ComboBoxItem Content="Master1"
-                                  Tag="{x:Static m:MasterAnchorChoice.Master1}" />
-                    <ComboBoxItem Content="Master2"
-                                  Tag="{x:Static m:MasterAnchorChoice.Master2}" />
-                    <ComboBoxItem Content="Mid"
-                                  Tag="{x:Static m:MasterAnchorChoice.Mid}" />
-                </ComboBox>
-            </StackPanel>
-        </StackPanel>
-
-        <StackPanel Grid.Row="5" Margin="0,10,0,0">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="Dataset" Width="70" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox Grid.Column="1"
-                         Text="{Binding DatasetPath}"
-                         Margin="0,0,8,0"
-                         VerticalAlignment="Center"
-                         HorizontalAlignment="Stretch"
-                         FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-            </Grid>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
-                <ui:Button Padding="12,4"
-                           Margin="0,0,8,0"
-                           Command="{Binding DataContext.ImportRoiFromDatasetCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}"
-                           CommandParameter="{Binding}">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.ArrowDownload24}" Margin="0,0,8,0"/>
-                        <TextBlock Text="Import ROI from Dataset" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </ui:Button>
-                <ui:Button Padding="12,4"
-                           Margin="0,0,8,0"
-                          Command="{Binding DataContext.BrowseDatasetCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.FolderOpen24}" Margin="0,0,8,0"/>
-                        <TextBlock Text="Browse..." VerticalAlignment="Center"/>
-                    </StackPanel>
-                </ui:Button>
-                <ui:Button Padding="12,4"
-                          Command="{Binding DataContext.OpenDatasetFolderCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Folder24}" Margin="0,0,8,0"/>
-                        <TextBlock Text="Open Folder" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </ui:Button>
-            </StackPanel>
-        </StackPanel>
-
-        <StackPanel Grid.Row="6" Orientation="Horizontal" Margin="0,8,0,0">
-            <TextBlock Text="{Binding DatasetStatus}" FontSize="16">
+    <StackPanel Margin="8">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Nombre" VerticalAlignment="Center" Margin="0,0,8,6"/>
+            <TextBox Grid.Column="1" Text="{Binding Name}" AutomationProperties.Name="Nombre de la ROI" Margin="0,0,0,6"/>
+            <TextBlock Grid.Row="1" Text="Clave de modelo" VerticalAlignment="Center" Margin="0,0,8,6"/>
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ModelKey}" AutomationProperties.Name="Clave de modelo" Margin="0,0,0,6"/>
+            <TextBlock Grid.Row="2" Text="Máster de anclaje" VerticalAlignment="Center" Margin="0,0,8,6"/>
+            <ComboBox Grid.Row="2" Grid.Column="1" SelectedValuePath="Tag" Margin="0,0,0,6"
+                      AutomationProperties.Name="Máster de anclaje" SelectedValue="{Binding AnchorMaster, Mode=TwoWay}">
+                <ComboBoxItem Content="Máster 1" Tag="{x:Static m:MasterAnchorChoice.Master1}"/>
+                <ComboBoxItem Content="Máster 2" Tag="{x:Static m:MasterAnchorChoice.Master2}"/>
+                <ComboBoxItem Content="Punto medio" Tag="{x:Static m:MasterAnchorChoice.Mid}"/>
+            </ComboBox>
+            <WrapPanel Grid.Row="3" Grid.ColumnSpan="2">
+                <CheckBox Content="ROI habilitada" IsChecked="{Binding Enabled}" Margin="0,0,14,8"/>
+                <CheckBox Content="Ajuste en memoria" IsChecked="{Binding TrainMemoryFit}" Margin="0,0,0,8"/>
+            </WrapPanel>
+            <TextBlock Grid.Row="4" Text="Muestras" VerticalAlignment="Center" Margin="0,0,8,6"/>
+            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding DatasetPath}" ToolTip="{Binding DatasetPath}"
+                     AutomationProperties.Name="Carpeta de muestras" Margin="0,0,0,6"/>
+        </Grid>
+        <WrapPanel>
+            <ui:Button Content="Importar ROI" ToolTip="Importar una ROI desde las muestras"
+                       Command="{Binding DataContext.ImportRoiFromDatasetCommand, RelativeSource={RelativeSource AncestorType={x:Type w:InspectionDatasetTabsControl}}}"
+                       CommandParameter="{Binding}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="ArrowDownload24"/></ui:Button.Icon>
+            </ui:Button>
+            <ui:Button Content="Examinar…" ToolTip="Elegir la carpeta de muestras"
+                       Command="{Binding DataContext.BrowseDatasetCommand, RelativeSource={RelativeSource AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="FolderOpen24"/></ui:Button.Icon>
+            </ui:Button>
+            <ui:Button Content="Abrir carpeta" ToolTip="Abrir la carpeta de muestras en el Explorador"
+                       Command="{Binding DataContext.OpenDatasetFolderCommand, RelativeSource={RelativeSource AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Folder24"/></ui:Button.Icon>
+            </ui:Button>
+        </WrapPanel>
+        <WrapPanel Margin="0,3,0,3">
+            <TextBlock Text="{Binding DatasetStatus}" TextWrapping="Wrap" Margin="0,0,10,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="FontWeight" Value="SemiBold"/>
@@ -113,92 +106,66 @@
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
-            <TextBlock Text="  "/>
-            <TextBlock Text="{Binding DatasetCountsText}" FontSize="16"/>
-        </StackPanel>
-
-        <StackPanel Grid.Row="8" Margin="0,8,0,0">
-            <w:DatasetPreviewStripView Title="OK dataset"
-                                       ItemsSource="{Binding OkPreview}"
-                                       SelectedItem="{Binding SelectedOkPreviewItem, Mode=TwoWay}" Margin="0,10,0,0"/>
-            <w:DatasetPreviewStripView Title="NG dataset"
-                                       ItemsSource="{Binding NgPreview}"
-                                       SelectedItem="{Binding SelectedNgPreviewItem, Mode=TwoWay}"
-                                       Margin="0,8,0,0" />
-        </StackPanel>
-
-        <StackPanel Grid.Row="9" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-            <ui:Button Padding="12,4"
-                       Margin="0,0,8,0"
-                       Tag="{Binding Index}"
-                       Click="LoadModelButton_Click">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.ArrowDownload24}" Margin="0,0,8,0"/>
-                    <TextBlock Text="Load model" VerticalAlignment="Center"/>
-                </StackPanel>
+            <TextBlock Text="{Binding DatasetCountsText}"/>
+        </WrapPanel>
+        <w:DatasetPreviewStripView Title="Muestras OK" ItemsSource="{Binding OkPreview}"
+                                   SelectedItem="{Binding SelectedOkPreviewItem, Mode=TwoWay}"/>
+        <w:DatasetPreviewStripView Title="Muestras NG" ItemsSource="{Binding NgPreview}"
+                                   SelectedItem="{Binding SelectedNgPreviewItem, Mode=TwoWay}" Margin="0,2,0,0"/>
+        <WrapPanel Margin="0,8,0,0">
+            <ui:Button Content="Eliminar selección" ToolTip="Eliminar la muestra seleccionada"
+                       Command="{Binding DataContext.RemoveSelectedPreviewCommand, RelativeSource={RelativeSource AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Delete24"/></ui:Button.Icon>
             </ui:Button>
-            <ui:Button Padding="12,4"
-                       Margin="0,0,8,0"
-                      Command="{Binding DataContext.RemoveSelectedPreviewCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" Margin="0,0,8,0"/>
-                    <TextBlock Text="Delete Selected" VerticalAlignment="Center"/>
-                </StackPanel>
+            <ui:Button Content="Cargar modelo" ToolTip="Cargar el modelo de esta ROI"
+                       Tag="{Binding Index}" Click="LoadModelButton_Click">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="ArrowDownload24"/></ui:Button.Icon>
             </ui:Button>
-            <ui:Button Padding="12,4"
-                       Margin="0,0,8,0"
-                      Command="{Binding DataContext.TrainSelectedRoiCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Rocket24}" Margin="0,0,8,0"/>
-                    <TextBlock Text="Train" VerticalAlignment="Center"/>
-                </StackPanel>
+            <ui:Button Content="Entrenar" ToolTip="Entrenar con las muestras de esta ROI"
+                       Command="{Binding DataContext.TrainSelectedRoiCommand, RelativeSource={RelativeSource AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Rocket24"/></ui:Button.Icon>
             </ui:Button>
-            <ui:Button Padding="12,4"
-                       Margin="0,0,8,0"
-                      Command="{Binding DataContext.CalibrateSelectedRoiCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Wrench24}" Margin="0,0,8,0"/>
-                    <TextBlock Text="Calibrate" VerticalAlignment="Center"/>
-                </StackPanel>
+            <ui:Button Content="Calibrar" ToolTip="Calibrar el umbral de esta ROI"
+                       Command="{Binding DataContext.CalibrateSelectedRoiCommand, RelativeSource={RelativeSource AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Wrench24"/></ui:Button.Icon>
             </ui:Button>
-            <ui:Button Padding="12,4"
-                      Command="{Binding DataContext.EvaluateSelectedRoiCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Search24}" Margin="0,0,8,0"/>
-                    <TextBlock Text="Evaluate ROI" VerticalAlignment="Center"/>
-                </StackPanel>
+            <ui:Button Content="Evaluar ROI" ToolTip="Evaluar la ROI en la imagen actual"
+                       Command="{Binding DataContext.EvaluateSelectedRoiCommand, RelativeSource={RelativeSource AncestorType={x:Type w:InspectionDatasetTabsControl}}}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Search24"/></ui:Button.Icon>
             </ui:Button>
-        </StackPanel>
-
-        <StackPanel Grid.Row="10" Orientation="Horizontal" Margin="0,8,0,0">
-            <TextBlock Text="Score:"/>
-            <TextBlock Text="{Binding LastScore, StringFormat={}{0:0.000}}" Margin="4,0,12,0"/>
-            <TextBlock Text="Threshold:"/>
-            <TextBlock Text="{Binding EffectiveThresholdText}" Margin="4,0,4,0"/>
-            <TextBlock Text="{Binding EffectiveThresholdSourceText}"
-                       Foreground="{DynamicResource UI.Brush.ForegroundMuted}"
-                       Margin="0,0,12,0"/>
-            <TextBlock Text="Result:"/>
-            <TextBlock Margin="4,0,0,0">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="FontSize" Value="16"/>
-                        <Setter Property="FontWeight" Value="SemiBold"/>
-                        <Setter Property="Text" Value="—"/>
-                        <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ForegroundMuted}"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding LastResultOk}" Value="True">
-                                <Setter Property="Text" Value="OK"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetOk}"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding LastResultOk}" Value="False">
-                                <Setter Property="Text" Value="NOK"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetNg}"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-        </StackPanel>
-    </Grid>
+        </WrapPanel>
+        <WrapPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                <TextBlock Text="Puntuación" Margin="0,0,4,0"/>
+                <TextBlock Text="{Binding LastScore, StringFormat={}{0:0.000}, TargetNullValue=—}" FontWeight="SemiBold"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                <TextBlock Text="Umbral" Margin="0,0,4,0"/>
+                <TextBlock Text="{Binding EffectiveThresholdText}" FontWeight="SemiBold" Margin="0,0,4,0"/>
+                <TextBlock Text="{Binding EffectiveThresholdSourceText}" Foreground="{DynamicResource UI.Brush.ForegroundMuted}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <TextBlock Text="Resultado" Margin="0,0,4,0"/>
+                <TextBlock>
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="FontWeight" Value="Bold"/>
+                            <Setter Property="Text" Value="—"/>
+                            <Setter Property="Foreground" Value="{DynamicResource UI.Brush.ForegroundMuted}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding LastResultOk}" Value="True">
+                                    <Setter Property="Text" Value="OK"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetOk}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding LastResultOk}" Value="False">
+                                    <Setter Property="Text" Value="NG"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetNg}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
+        </WrapPanel>
+    </StackPanel>
 </UserControl>

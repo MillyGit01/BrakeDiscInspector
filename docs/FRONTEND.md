@@ -99,21 +99,14 @@ Cache risk: master patterns are cached by path + `mtime` + size. If you overwrit
 - Apply the same rule in manual and batch views.
 - Heatmap scale and opacity controls use translucent backgrounds and are only visible with a loaded image.
 
-### Object Visibility HUD
-- The HUD is titled `OBJECT VISIBILITY`.
-- The HUD uses vertically aligned toggle controls.
-- Selected ROI outlines are black; unselected/hidden styling uses dark gray.
-- The HUD is hidden until an image is loaded.
-
-### OK/NG Badge
-- Square badge (width == height).
-- **NG:** red square, white text `NG`, very bold typography.
-- **OK:** green square, white text `OK`, very bold typography.
-- The badge is placed inside the canvas, near the upper-right quadrant but offset from the edge.
+### Canvas controls
+- Expand the layers control to show or hide individual master patterns, search areas and inspection regions.
+- Expand the ROI scores control to see the inspection scores. Both panels start folded to keep the photograph visible.
+- The result appears over the photograph as green **OK** or red **NG** lettering. Both use a transparent background. NG uses a font size 25% larger than OK.
 
 ### Edit Mode Indicator
 - Active ROI editing shows a yellow canvas frame.
-- The lower-left canvas label `Edit Mode` is visible only while ROI editing is active.
+- The lower-left canvas label `Edición de ROI` is visible while editing an ROI.
 
 ## Theme and Setup GUI
 - Light/dark theme switching updates shared WPF brushes used by buttons, list boxes, text inputs, and common controls.

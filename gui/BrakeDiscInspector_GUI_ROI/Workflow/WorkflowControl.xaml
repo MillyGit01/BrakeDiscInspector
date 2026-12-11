@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:views="clr-namespace:BrakeDiscInspector_GUI_ROI.Views"
              xmlns:w="clr-namespace:BrakeDiscInspector_GUI_ROI.Workflow"
              xmlns:dt="clr-namespace:BrakeDiscInspector_GUI_ROI.Workflow.DesignTime"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
@@ -62,7 +63,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="mm/px" VerticalAlignment="Center"/>
-                    <TextBox Grid.Column="1" Margin="8,0,0,0" Width="120"
+                    <TextBox Grid.Column="1" Margin="8,0,0,0" Width="120" HorizontalAlignment="Left"
                              Text="{Binding MmPerPx, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:F4}}"/>
                 </Grid>
             </GroupBox>
@@ -119,22 +120,20 @@
 
             <GroupBox Header="Visualization">
                 <StackPanel Margin="8">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Text="Heatmap opacity" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <Slider Minimum="0" Maximum="1" Width="200" Margin="0,0,8,0"
-                                Value="{Binding HeatmapOpacity, Mode=TwoWay}"/>
-                        <TextBlock Text="{Binding HeatmapOpacity, StringFormat={}{0:F2}}" VerticalAlignment="Center"/>
-                    </StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Heatmap opacity" VerticalAlignment="Center"/>
+                        <Slider Grid.Column="1" Minimum="0" Maximum="1" Margin="8,0"
+                                AutomationProperties.Name="Heatmap opacity" Value="{Binding HeatmapOpacity, Mode=TwoWay}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding HeatmapOpacity, StringFormat={}{0:F2}}" VerticalAlignment="Center"/>
+                    </Grid>
                     <StackPanel>
                         <TextBlock Text="Thresholds"
                                    VerticalAlignment="Center"
                                    Margin="0,0,0,6"/>
                         <ItemsControl ItemsSource="{Binding InspectionRois}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Columns="2"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="{DynamicResource UI.Brush.ControlBackground}"
@@ -142,38 +141,28 @@
                                             BorderThickness="1"
                                             CornerRadius="5"
                                             Padding="7,4"
-                                            Margin="0,0,6,6">
-                                        <Grid>
+                                            Margin="0,0,0,4">
+                                        <views:DashboardEditorGrid MinimumRowWidth="275">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding DisplayName}"
-                                                           VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding EffectiveThresholdSourceText}"
-                                                           FontSize="10"
+                                            <StackPanel VerticalAlignment="Center" Margin="0,2,6,2">
+                                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding EffectiveThresholdSourceText}" TextWrapping="Wrap"
                                                            Foreground="{DynamicResource UI.Brush.ForegroundMuted}"/>
                                             </StackPanel>
-                                            <CheckBox Grid.Column="1"
-                                                      Content="GUI"
-                                                      IsChecked="{Binding UseThresholdOverride, Mode=TwoWay}"
-                                                      Margin="8,0,6,0"
-                                                      VerticalAlignment="Center"/>
-                                            <TextBox Grid.Column="2"
-                                                     Width="58"
-                                                     Text="{Binding ThresholdDefault, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.000}}"
-                                                     IsEnabled="{Binding UseThresholdOverride}"
-                                                     VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="3"
-                                                       Text="{Binding EffectiveThresholdText}"
-                                                       MinWidth="42"
-                                                       Margin="8,0,0,0"
-                                                       TextAlignment="Right"
-                                                       VerticalAlignment="Center"/>
-                                        </Grid>
+                                            <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,2">
+                                                <CheckBox Content="GUI" ToolTip="Use a manual threshold"
+                                                          IsChecked="{Binding UseThresholdOverride, Mode=TwoWay}"
+                                                          Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBox Width="66" AutomationProperties.Name="Manual threshold"
+                                                         Text="{Binding ThresholdDefault, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.000}}"
+                                                         IsEnabled="{Binding UseThresholdOverride}"/>
+                                                <TextBlock Text="{Binding EffectiveThresholdText}" ToolTip="Effective threshold"
+                                                           MinWidth="38" Margin="6,0,0,0" TextAlignment="Right" VerticalAlignment="Center"/>
+                                            </WrapPanel>
+                                        </views:DashboardEditorGrid>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -198,12 +187,12 @@
                           ItemContainerStyle="{StaticResource RegionListViewItemStyle}">
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Header="x" DisplayMemberBinding="{Binding x, StringFormat={}{0:F1}}" Width="48"/>
-                            <GridViewColumn Header="y" DisplayMemberBinding="{Binding y, StringFormat={}{0:F1}}" Width="48"/>
-                            <GridViewColumn Header="w" DisplayMemberBinding="{Binding w, StringFormat={}{0:F1}}" Width="48"/>
-                            <GridViewColumn Header="h" DisplayMemberBinding="{Binding h, StringFormat={}{0:F1}}" Width="48"/>
-                            <GridViewColumn Header="area px" DisplayMemberBinding="{Binding area_px, StringFormat={}{0:F1}}" Width="68"/>
-                            <GridViewColumn Header="area mm2" DisplayMemberBinding="{Binding area_mm2, StringFormat={}{0:F2}}" Width="78"/>
+                            <GridViewColumn Header="x" DisplayMemberBinding="{Binding x, StringFormat={}{0:F1}}"/>
+                            <GridViewColumn Header="y" DisplayMemberBinding="{Binding y, StringFormat={}{0:F1}}"/>
+                            <GridViewColumn Header="w" DisplayMemberBinding="{Binding w, StringFormat={}{0:F1}}"/>
+                            <GridViewColumn Header="h" DisplayMemberBinding="{Binding h, StringFormat={}{0:F1}}"/>
+                            <GridViewColumn Header="area px" DisplayMemberBinding="{Binding area_px, StringFormat={}{0:F1}}"/>
+                            <GridViewColumn Header="area mm2" DisplayMemberBinding="{Binding area_mm2, StringFormat={}{0:F2}}"/>
                         </GridView>
                     </ListView.View>
                 </ListView>

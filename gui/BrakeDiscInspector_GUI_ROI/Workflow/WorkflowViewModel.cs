@@ -343,7 +343,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
-        public string LayoutNameDisplay => HasLoadedLayout ? CurrentLayoutName : "Layout not loaded";
+        public string LayoutNameDisplay => HasLoadedLayout ? CurrentLayoutName : "Sin receta cargada";
 
         public int AnchorScoreMin { get; set; } = 85;
 
@@ -1947,7 +1947,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
             if (string.IsNullOrWhiteSpace(roi.DatasetStatus))
             {
-                roi.DatasetStatus = "Syncing dataset...";
+                roi.DatasetStatus = "Sincronizando muestras…";
             }
 
             roi.OkPreview = new ObservableCollection<DatasetPreviewItem>();
@@ -2753,7 +2753,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             if (e.PropertyName == nameof(InspectionRoiConfig.DatasetPath) && sender is InspectionRoiConfig roiChanged)
             {
                 _roiDatasetCache.Remove(roiChanged);
-                roiChanged.DatasetStatus = "Syncing dataset...";
+                roiChanged.DatasetStatus = "Sincronizando muestras…";
                 _log($"[dataset:path] changed roi={roiChanged.ModelKey} path='{roiChanged.DatasetPath}'");
                 _ = RefreshDatasetPreviewsForRoiAsync(roiChanged);
                 _ = RefreshRoiDatasetStateAsync(roiChanged);
@@ -3096,7 +3096,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
             if (missingOk == 0 && missingNg == 0)
             {
-                return "Dataset ready";
+                return "Muestras listas";
             }
 
             if (missingOk == 0 && missingNg > 0)
@@ -4832,7 +4832,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         {
             roi.IsDatasetLoading = true;
             roi.DatasetReady = false;
-            roi.DatasetStatus = "Syncing dataset...";
+            roi.DatasetStatus = "Sincronizando muestras…";
 
             RoiDatasetAnalysis analysis;
             try
@@ -4842,7 +4842,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 var ngCount = list.ng.count;
                 var ready = okCount >= MinOkSamplesForCalibration && ngCount >= MinNgSamplesForCalibration;
                 var status = ready
-                    ? "Dataset ready"
+                    ? "Muestras listas"
                     : BuildDatasetStatusText(okCount, ngCount);
                 analysis = new RoiDatasetAnalysis(string.Empty, new List<DatasetEntry>(), okCount, ngCount, ready, status, new List<(string, bool)>());
 

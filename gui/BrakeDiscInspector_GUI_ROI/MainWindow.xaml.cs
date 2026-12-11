@@ -903,8 +903,6 @@ namespace BrakeDiscInspector_GUI_ROI
         private System.Windows.Point _canvasHudDragStartPoint;
         private double _canvasHudDragStartX;
         private double _canvasHudDragStartY;
-        private double _canvasHudDragBaseLeft;
-        private double _canvasHudDragBaseTop;
 
         private WorkflowViewModel? _workflowViewModel;
         private WorkflowViewModel? ViewModel => _workflowViewModel;
@@ -2296,10 +2294,7 @@ namespace BrakeDiscInspector_GUI_ROI
             Error
         }
 
-        private const double RoiScoreHudBarWidthDefault = 168.0;
-        private const double RoiScoreHudBarHeightDefault = 12.0;
-        private double _roiScoreHudBarWidth = RoiScoreHudBarWidthDefault;
-        private double _roiScoreHudBarHeight = RoiScoreHudBarHeightDefault;
+        private const double RoiScoreBarWidth = 82;
 
         private bool AcceptNewDetectionIfDifferent(SWPoint newM1, SWPoint newM2, double score1, double score2, out AnalyzeMasterDecisionInfo decisionInfo)
         {
@@ -3685,7 +3680,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     {
                         _heatmapNormMax = _sldHeatmapScale!.Value;
                         if (_lblHeatmapScale != null)
-                            _lblHeatmapScale.Text = $"Heatmap Scale: {_heatmapNormMax:0.00}";
+                            _lblHeatmapScale.Text = $"Escala {_heatmapNormMax:0.00}";
                         try { RebuildHeatmapOverlayFromCache(); } catch { /* safe no-op */ }
                         try { RebuildAllHeatmapOverlaysFromCache(); } catch { /* safe no-op */ }
                     };
@@ -3715,7 +3710,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
             if (_lblHeatmapScale != null)
             {
-                _lblHeatmapScale.Text = $"Heatmap Scale: {_heatmapNormMax:0.00}";
+                _lblHeatmapScale.Text = $"Escala {_heatmapNormMax:0.00}";
             }
 
             if (_chkHeatmap != null && HeatmapOverlay != null)
@@ -4194,65 +4189,6 @@ namespace BrakeDiscInspector_GUI_ROI
             if (ThumbnailStripList != null)
             {
                 ThumbnailStripList.Height = compact ? 70 : 104;
-            }
-
-            if (RoiHudOverlay != null)
-            {
-                RoiHudOverlay.MaxWidth = compact ? 138 : 356;
-                RoiHudOverlay.MaxHeight = compact ? 170 : 480;
-                RoiHudOverlay.Margin = compact ? new Thickness(12, 24, 0, 0) : new Thickness(18, 36, 0, 0);
-            }
-
-            if (RoiHudPanel != null)
-            {
-                RoiHudPanel.MaxWidth = compact ? 138 : 356;
-                RoiHudPanel.MaxHeight = compact ? 170 : 480;
-                RoiHudPanel.Padding = compact ? new Thickness(4) : new Thickness(5);
-                RoiHudPanel.LayoutTransform = new ScaleTransform(compact ? 0.62 : 1.48, compact ? 0.62 : 1.48);
-            }
-
-            _roiScoreHudBarWidth = compact ? 116.0 : RoiScoreHudBarWidthDefault;
-            _roiScoreHudBarHeight = compact ? 8.0 : RoiScoreHudBarHeightDefault;
-
-            if (RoiScoreHudOverlay != null)
-            {
-                RoiScoreHudOverlay.Margin = compact ? new Thickness(0, 116, 18, 0) : new Thickness(0, 154, 32, 0);
-                RoiScoreHudOverlay.MaxWidth = compact ? 210 : double.PositiveInfinity;
-            }
-
-            if (RoiScoreHudPanel != null)
-            {
-                RoiScoreHudPanel.Padding = compact ? new Thickness(5) : new Thickness(8);
-                RoiScoreHudPanel.MaxWidth = compact ? 210 : double.PositiveInfinity;
-            }
-
-            if (HeatmapHUD != null)
-            {
-                HeatmapHUD.Padding = compact ? new Thickness(4) : new Thickness(6);
-                HeatmapHUD.Margin = compact ? new Thickness(0, 0, 8, 12) : new Thickness(0, 0, 11, 19);
-            }
-
-            if (HeatmapScaleLabel != null)
-            {
-                HeatmapScaleLabel.FontSize = compact ? 8.5 : 10;
-                HeatmapScaleLabel.Margin = compact ? new Thickness(0, 0, 4, 0) : new Thickness(0, 0, 5, 0);
-            }
-
-            if (HeatmapOpacityLabel != null)
-            {
-                HeatmapOpacityLabel.FontSize = compact ? 8.5 : 10;
-                HeatmapOpacityLabel.Margin = compact ? new Thickness(0, 0, 4, 0) : new Thickness(0, 0, 5, 0);
-            }
-
-            if (HeatmapScaleSlider != null)
-            {
-                HeatmapScaleSlider.Width = compact ? 72 : 107;
-                HeatmapScaleSlider.Margin = compact ? new Thickness(0, 0, 6, 0) : new Thickness(0, 0, 8, 0);
-            }
-
-            if (HeatmapOpacitySlider != null)
-            {
-                HeatmapOpacitySlider.Width = compact ? 62 : 93;
             }
 
             if (changed)
@@ -6816,18 +6752,6 @@ namespace BrakeDiscInspector_GUI_ROI
             _canvasHudDragStartX = transform.X;
             _canvasHudDragStartY = transform.Y;
 
-            try
-            {
-                var topLeft = hud.TranslatePoint(new System.Windows.Point(0, 0), reference);
-                _canvasHudDragBaseLeft = topLeft.X - transform.X;
-                _canvasHudDragBaseTop = topLeft.Y - transform.Y;
-            }
-            catch
-            {
-                _canvasHudDragBaseLeft = 0;
-                _canvasHudDragBaseTop = 0;
-            }
-
             _isCanvasHudDragging = true;
             hud.CaptureMouse();
             e.Handled = true;
@@ -6907,33 +6831,54 @@ namespace BrakeDiscInspector_GUI_ROI
                 return new System.Windows.Point(x, y);
             }
 
-            const double padding = 8.0;
-            var (scaleX, scaleY) = GetHudLayoutScale(hud);
-            var hudWidth = Math.Max(1.0, hud.ActualWidth * scaleX);
-            var hudHeight = Math.Max(1.0, hud.ActualHeight * scaleY);
-            var minX = padding - _canvasHudDragBaseLeft;
-            var maxX = shell.ActualWidth - hudWidth - padding - _canvasHudDragBaseLeft;
-            var minY = padding - _canvasHudDragBaseTop;
-            var maxY = shell.ActualHeight - hudHeight - padding - _canvasHudDragBaseTop;
-
-            if (maxX < minX)
-            {
-                (minX, maxX) = (maxX, minX);
-            }
-
-            if (maxY < minY)
-            {
-                (minY, maxY) = (maxY, minY);
-            }
-
-            return new System.Windows.Point(Math.Clamp(x, minX, maxX), Math.Clamp(y, minY, maxY));
+            const double padding = 4;
+            var topLeft = hud.TranslatePoint(new System.Windows.Point(), shell);
+            var offset = EnsureCanvasHudDragTransform(hud);
+            var minX = padding - (topLeft.X - offset.X);
+            var minY = padding - (topLeft.Y - offset.Y);
+            return new System.Windows.Point(
+                Math.Clamp(x, minX, minX + Math.Max(0, shell.ActualWidth - hud.ActualWidth - 2 * padding)),
+                Math.Clamp(y, minY, minY + Math.Max(0, shell.ActualHeight - hud.ActualHeight - 2 * padding)));
         }
 
-        private static (double scaleX, double scaleY) GetHudLayoutScale(FrameworkElement hud)
+        private void CanvasTool_Checked(object sender, RoutedEventArgs e)
         {
-            return hud.LayoutTransform is ScaleTransform scale
-                ? (Math.Max(0.01, scale.ScaleX), Math.Max(0.01, scale.ScaleY))
-                : (1.0, 1.0);
+            // On narrow viewers the two detail lists use the same space.
+            if (CanvasShell.ActualWidth < 430)
+            {
+                if (sender == RoiLayersToggle) RoiScoresToggle.IsChecked = false;
+                if (sender == RoiScoresToggle) RoiLayersToggle.IsChecked = false;
+            }
+            if (sender == RoiLayersToggle) UpdateRoiHud();
+            if (sender == RoiScoresToggle) UpdateRoiScoreHud();
+        }
+
+        private void CanvasSurface_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (ZoomHudOverlay == null || LayoutNameHud == null) return;
+            bool narrow = e.NewSize.Width < 630;
+            ZoomHudOverlay.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+            ZoomHudOverlay.VerticalAlignment = narrow ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+            ZoomHudOverlay.Margin = narrow ? new Thickness(10, 0, 0, 64) : new Thickness(0, 18, 0, 0);
+            LayoutNameHud.MaxWidth = Math.Clamp(e.NewSize.Width - 200, 80, 220);
+            if (e.NewSize.Width < 430 && RoiScoresToggle.IsChecked == true) RoiLayersToggle.IsChecked = false;
+            foreach (var panel in new[] { ZoomHUD, DiskStatusPanel, RoiHudPanel, RoiScoreHudPanel, HeatmapHUD, LayoutNameHud })
+                RepositionDraggedCanvasTool(panel);
+        }
+
+        private void CanvasTool_SizeChanged(object sender, SizeChangedEventArgs e) =>
+            RepositionDraggedCanvasTool((FrameworkElement)sender);
+
+        private void RepositionDraggedCanvasTool(FrameworkElement? panel)
+        {
+            if (panel is not { IsVisible: true, RenderTransform: TranslateTransform offset } || !panel.IsLoaded) return;
+            panel.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!panel.IsVisible || !panel.IsLoaded) return;
+                var position = ClampCanvasHudOffset(panel, offset.X, offset.Y);
+                offset.X = position.X;
+                offset.Y = position.Y;
+            }));
         }
 
         private static bool IsInsideCanvasHudInteractiveControl(DependencyObject? source)
@@ -8848,7 +8793,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
                     if (_lblHeatmapScale != null)
                     {
-                        _lblHeatmapScale.Text = "Heatmap Scale: 1.00";
+                        _lblHeatmapScale.Text = $"Escala {1.0:0.00}";
                     }
 
                     SetHeatmapOverlayEntryFromBitmapSource(export.RoiImage.Clone(), heatmapSource, _heatmapOverlayOpacity);
@@ -8899,42 +8844,15 @@ namespace BrakeDiscInspector_GUI_ROI
 
             _diskStatusErrorOverrideActive = state == DiskStatusBadgeState.Error;
             DiskStatusHUD.Visibility = Visibility.Visible;
-            var detailForeground = Brushes.White;
-            switch (state)
+            var (label, color, size) = state switch
             {
-                case DiskStatusBadgeState.Ok:
-                    DiskStatusText.Text = "OK";
-                    DiskStatusText.Foreground = Brushes.White;
-                    if (DiskStatusPanel != null)
-                    {
-                        DiskStatusPanel.Background = (Brush)new BrushConverter().ConvertFromString("#2ECC71");
-                    }
-                    break;
-
-                case DiskStatusBadgeState.Ng:
-                    DiskStatusText.Text = "NG";
-                    DiskStatusText.Foreground = Brushes.White;
-                    if (DiskStatusPanel != null)
-                    {
-                        DiskStatusPanel.Background = Brushes.Red;
-                    }
-                    break;
-
-                case DiskStatusBadgeState.Error:
-                    DiskStatusText.Text = "Err";
-                    DiskStatusText.Foreground = Brushes.Black;
-                    detailForeground = Brushes.Black;
-                    if (DiskStatusPanel != null)
-                    {
-                        DiskStatusPanel.Background = (Brush)new BrushConverter().ConvertFromString("#FFD400");
-                    }
-                    break;
-            }
-
-            if (DiskStatusDetailsText != null)
-            {
-                DiskStatusDetailsText.Foreground = detailForeground;
-            }
+                DiskStatusBadgeState.Ok => ("OK", Color.FromRgb(0x35, 0xD9, 0x76), 46d),
+                DiskStatusBadgeState.Ng => ("NG", Color.FromRgb(0xFF, 0x47, 0x4F), 46d * 1.25),
+                _ => ("Err", Color.FromRgb(0xFF, 0xD4, 0x41), 46d)
+            };
+            DiskStatusText.Text = label;
+            DiskStatusText.Foreground = new SolidColorBrush(color);
+            DiskStatusText.FontSize = size;
 
             UpdateDiskStatusDetails(null);
             UpdateRoiScoreHud();
@@ -9002,156 +8920,58 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void UpdateRoiScoreHud()
         {
-            if (RoiScoreHudOverlay == null || RoiScoreHudStack == null)
-            {
-                return;
-            }
-
+            if (RoiScoreHudStack == null || RoiScoresToggle == null) return;
             RoiScoreHudStack.Children.Clear();
-
             var rois = ViewModel?.InspectionRois;
-            if (!IsImageLoaded || rois == null || rois.Count == 0)
-            {
-                RoiScoreHudOverlay.Visibility = Visibility.Collapsed;
-                return;
-            }
+            bool available = IsImageLoaded && rois is { Count: > 0 };
+            RoiScoreHudOverlay.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+            if (!available || RoiScoresToggle.IsChecked != true) return;
 
-            RoiScoreHudStack.Children.Add(new TextBlock
-            {
-                Text = "ROI SCORES",
-                Foreground = Brushes.Black,
-                FontFamily = new FontFamily("Calibri"),
-                FontSize = _isPresentationCompactLayout ? 10.5 : 13,
-                FontWeight = FontWeights.Black,
-                TextAlignment = TextAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 0, 7)
-            });
-
-            for (var index = 1; index <= 4; index++)
-            {
-                var roi = rois.FirstOrDefault(r => r != null && r.Index == index);
-                RoiScoreHudStack.Children.Add(CreateRoiScoreRow(index, roi));
-            }
-
-            RoiScoreHudOverlay.Visibility = Visibility.Visible;
+            foreach (var roi in rois!.Where(r => r != null).OrderBy(r => r.Index))
+                RoiScoreHudStack.Children.Add(CreateRoiScoreRow(roi));
         }
 
-        private FrameworkElement CreateRoiScoreRow(int index, InspectionRoiConfig? roi)
+        private FrameworkElement CreateRoiScoreRow(InspectionRoiConfig roi)
         {
-            var threshold = ResolveInspectionThreshold(roi);
-            var score = roi?.LastScore;
-            var hasThreshold = threshold.HasValue
-                && !double.IsNaN(threshold.Value)
-                && !double.IsInfinity(threshold.Value);
-            var thresholdClamped = hasThreshold
-                ? Math.Clamp(threshold!.Value, 0.0, 1.0)
-                : 0.0;
-            var hasScore = score.HasValue
-                && !double.IsNaN(score.Value)
-                && !double.IsInfinity(score.Value);
-            var scoreClamped = hasScore
-                ? Math.Clamp(score!.Value, 0.0, 1.0)
-                : 0.0;
+            double? threshold = ResolveInspectionThreshold(roi);
+            double? score = roi.LastScore;
+            bool hasThreshold = threshold is double t && double.IsFinite(t);
+            bool hasScore = score is double s && double.IsFinite(s);
+            var row = new Grid { Height = 22, ToolTip = $"{roi.Name} · Umbral {FormatBadgeMetric(threshold)}" };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RoiScoreBarWidth) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(45) });
+            row.Children.Add(new TextBlock { Text = $"ROI {roi.Index}", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
 
-            var row = new Grid
+            var track = new Canvas { Width = RoiScoreBarWidth, Height = 12, VerticalAlignment = VerticalAlignment.Center };
+            var rail = new Border { Width = RoiScoreBarWidth, Height = 5, CornerRadius = new CornerRadius(2) };
+            rail.SetResourceReference(Border.BackgroundProperty, hasThreshold ? "Inspection.Brush.DatasetNg" : "CanvasOverlayTrackBrush");
+            Canvas.SetTop(rail, 4);
+            track.Children.Add(rail);
+            if (hasThreshold)
             {
-                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 0, 3) : new Thickness(0, 0, 0, 6),
-                Opacity = roi?.Enabled == false ? 0.55 : 1.0
-            };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_isPresentationCompactLayout ? 32 : 40) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_roiScoreHudBarWidth) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_isPresentationCompactLayout ? 38 : 48) });
-
-            var label = new TextBlock
-            {
-                Text = $"ROI {index}",
-                Foreground = Brushes.Black,
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = _isPresentationCompactLayout ? 8.5 : 10,
-                FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 4, 0) : new Thickness(0, 0, 6, 0)
-            };
-            Grid.SetColumn(label, 0);
-            row.Children.Add(label);
-
-            var barCanvas = new Canvas
-            {
-                Width = _roiScoreHudBarWidth,
-                Height = _roiScoreHudBarHeight + 6,
-                VerticalAlignment = VerticalAlignment.Center,
-                ClipToBounds = false
-            };
-
-            var fillGrid = new Grid();
-            var greenWidth = hasThreshold ? thresholdClamped : 0.0;
-            var redWidth = hasThreshold ? Math.Max(0.0, 1.0 - thresholdClamped) : 1.0;
-            fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(greenWidth, GridUnitType.Star) });
-            fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(redWidth, GridUnitType.Star) });
-
-            var greenPart = new Border
-            {
-                Background = hasThreshold
-                    ? new SolidColorBrush(Color.FromRgb(0x2E, 0xCC, 0x71))
-                    : new SolidColorBrush(Color.FromArgb(0x70, 0x80, 0x80, 0x80))
-            };
-            var redPart = new Border
-            {
-                Background = hasThreshold
-                    ? new SolidColorBrush(Color.FromRgb(0xE5, 0x3E, 0x3E))
-                    : new SolidColorBrush(Color.FromArgb(0x70, 0x80, 0x80, 0x80))
-            };
-            Grid.SetColumn(greenPart, 0);
-            Grid.SetColumn(redPart, 1);
-            fillGrid.Children.Add(greenPart);
-            fillGrid.Children.Add(redPart);
-
-            var barBorder = new Border
-            {
-                Width = _roiScoreHudBarWidth,
-                Height = _roiScoreHudBarHeight,
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x00, 0x00, 0x00)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
-                Child = fillGrid
-            };
-            Canvas.SetTop(barBorder, 3);
-            barCanvas.Children.Add(barBorder);
-
+                var acceptable = new Border { Width = RoiScoreBarWidth * Math.Clamp(threshold!.Value, 0, 1),
+                    Height = 5, CornerRadius = new CornerRadius(2, 0, 0, 2) };
+                acceptable.SetResourceReference(Border.BackgroundProperty, "Inspection.Brush.DatasetOk");
+                Canvas.SetTop(acceptable, 4);
+                track.Children.Add(acceptable);
+            }
             if (hasScore)
             {
-                var marker = new Rectangle
-                {
-                    Width = _isPresentationCompactLayout ? 2 : 3,
-                    Height = _roiScoreHudBarHeight + 6,
-                    Fill = Brushes.Black,
-                    Stroke = Brushes.White,
-                    StrokeThickness = 0.5
-                };
-                var markerWidth = _isPresentationCompactLayout ? 2.0 : 3.0;
-                Canvas.SetLeft(marker, Math.Clamp((scoreClamped * _roiScoreHudBarWidth) - markerWidth * 0.5, 0.0, _roiScoreHudBarWidth - markerWidth));
-                Canvas.SetTop(marker, 0);
-                barCanvas.Children.Add(marker);
+                var marker = new Border { Width = 3, Height = 12, BorderThickness = new Thickness(.5),
+                    CornerRadius = new CornerRadius(1) };
+                marker.SetResourceReference(Border.BackgroundProperty, "CanvasOverlayInkBrush");
+                marker.SetResourceReference(Border.BorderBrushProperty, "CanvasOverlayPanelBrush");
+                Canvas.SetLeft(marker, Math.Clamp(score!.Value * RoiScoreBarWidth - 1.5, 0, RoiScoreBarWidth - 3));
+                track.Children.Add(marker);
             }
+            Grid.SetColumn(track, 1);
+            row.Children.Add(track);
 
-            Grid.SetColumn(barCanvas, 1);
-            row.Children.Add(barCanvas);
-
-            var value = new TextBlock
-            {
-                Text = hasScore ? score.Value.ToString("0.000", CultureInfo.InvariantCulture) : "--",
-                Foreground = Brushes.Black,
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = _isPresentationCompactLayout ? 8.5 : 10,
-                FontWeight = FontWeights.Black,
-                TextAlignment = TextAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = _isPresentationCompactLayout ? new Thickness(4, 0, 0, 0) : new Thickness(6, 0, 0, 0)
-            };
+            var value = new TextBlock { Text = hasScore ? score!.Value.ToString("0.000", CultureInfo.InvariantCulture) : "—",
+                FontWeight = FontWeights.SemiBold, FontSize = 12, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(value, 2);
             row.Children.Add(value);
-
             return row;
         }
 
@@ -9674,298 +9494,44 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void UpdateRoiHud()
         {
-            if (RoiHudStack == null || RoiHudOverlay == null || _layout == null)
-                return;
-
-            int count = 0;
+            if (RoiHudStack == null || RoiLayersToggle == null) return;
             RoiHudStack.Children.Clear();
-
-            if (!IsImageLoaded)
+            if (!IsImageLoaded || _layout == null)
             {
                 RoiHudOverlay.Visibility = Visibility.Collapsed;
                 return;
             }
 
-            RoiHudStack.Children.Add(new TextBlock
+            int count = 0;
+            void AddLayer(RoiModel? roi, string label, bool visible, Action<bool> setVisible)
             {
-                Text = "OBJECT VISIBILITY",
-                Foreground = Brushes.Black,
-                FontFamily = new FontFamily("Calibri"),
-                FontSize = _isPresentationCompactLayout ? 9.5 : 11,
-                FontWeight = FontWeights.Black,
-                Margin = _isPresentationCompactLayout ? new Thickness(1, 0, 1, 3) : new Thickness(2, 0, 2, 4),
-                TextAlignment = TextAlignment.Center
-            });
-
-            // Masters (Patterns)
-            if (_layout.Master1Pattern != null && IsRoiSaved(_layout.Master1Pattern))
-            {
-                RoiHudStack.Children.Add(CreateHudItem("Master 1 (Pattern)",
-                    () => _showMaster1PatternOverlay,
-                    v => _showMaster1PatternOverlay = v));
+                if (roi == null || !IsRoiSaved(roi)) return;
                 count++;
-            }
-            if (_layout.Master2Pattern != null && IsRoiSaved(_layout.Master2Pattern))
-            {
-                RoiHudStack.Children.Add(CreateHudItem("Master 2 (Pattern)",
-                    () => _showMaster2PatternOverlay,
-                    v => _showMaster2PatternOverlay = v));
-                count++;
-            }
-
-            // Master Searches
-            if (_layout.Master1Search != null && IsRoiSaved(_layout.Master1Search))
-            {
-                RoiHudStack.Children.Add(CreateHudItem("Master 1 Search",
-                    () => _showMaster1SearchOverlay,
-                    v => _showMaster1SearchOverlay = v));
-                count++;
-            }
-            if (_layout.Master2Search != null && IsRoiSaved(_layout.Master2Search))
-            {
-                RoiHudStack.Children.Add(CreateHudItem("Master 2 Search",
-                    () => _showMaster2SearchOverlay,
-                    v => _showMaster2SearchOverlay = v));
-                count++;
-            }
-
-            // Inspection ROIs (saved only)
-            var savedInspectionRois = CollectSavedInspectionRois();
-            foreach (var roi in savedInspectionRois.Where(IsInspectionRoiEnabled))
-            {
-                RoiHudStack.Children.Add(CreateRoiHudItem(roi));
-                count++;
-            }
-
-            RoiHudOverlay.Visibility = (count > 0) ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        private FrameworkElement CreateHudItem(string label, Func<bool> getVisible, Action<bool> setVisible)
-        {
-            if (UseModernHudVisibilityToggles)
-            {
-                return CreateHudVisibilityRow(label, getVisible(), now =>
+                if (RoiLayersToggle.IsChecked != true) return;
+                var toggle = new ToggleButton
                 {
-                    setVisible(now);
-                    try { RedrawAllRois(); } catch { }
-                });
-            }
-
-            bool isVisible = getVisible();
-
-            var text = new TextBlock
-            {
-                Text = label,
-                Foreground = Brushes.Black,
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(6, 2, 6, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            var eye = new TextBlock
-            {
-                Text = isVisible ? "👁" : "🚫",
-                Foreground = isVisible ? Brushes.Black : Brushes.DimGray,
-                FontSize = 12,
-                FontWeight = FontWeights.Bold,
-                Margin = new Thickness(6, 2, 0, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            eye.Text = isVisible ? "ON" : "OFF";
-
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(text);
-            sp.Children.Add(eye);
-
-            var border = new Border
-            {
-                CornerRadius = new CornerRadius(4),
-                Background = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = isVisible ? Brushes.Black : Brushes.DimGray,
-                BorderThickness = new Thickness(1.5),
-                Margin = new Thickness(0, 0, 0, 6),
-                Child = sp,
-                Cursor = Cursors.Hand
-            };
-
-            border.MouseLeftButtonUp += (s, e) =>
-            {
-                bool now = !getVisible();
-                setVisible(now);
-                eye.Text = now ? "👁" : "🚫";
-                eye.Text = now ? "ON" : "OFF";
-                eye.Foreground = now ? Brushes.Black : Brushes.DimGray;
-                border.BorderBrush = now ? Brushes.Black : Brushes.DimGray;
-                try { RedrawAllRois(); } catch { }
-                e.Handled = true;
-            };
-
-            return border;
-        }
-
-        private FrameworkElement CreateRoiHudItem(RoiModel roi)
-        {
-            var labelText = ResolveRoiLabelText(roi) ?? roi.Label ?? "Inspection";
-            if (UseModernHudVisibilityToggles)
-            {
-                return CreateHudVisibilityRow(labelText, IsRoiRoleVisible(roi.Role), now =>
+                    Style = (Style)FindResource("CanvasLayerRow"),
+                    Content = label, ToolTip = label, IsChecked = visible
+                };
+                System.Windows.Automation.AutomationProperties.SetName(toggle, label);
+                toggle.Click += (_, _) =>
                 {
-                    SetRoiVisibility(roi.Role, now);
-                    try { RedrawAllRois(); } catch { }
-                });
+                    setVisible(toggle.IsChecked == true);
+                    RedrawAllRois();
+                };
+                RoiHudStack.Children.Add(toggle);
             }
 
-            bool isVisible = IsRoiRoleVisible(roi.Role);
-
-            var text = new TextBlock
+            AddLayer(_layout.Master1Pattern, "Patrón M1", _showMaster1PatternOverlay, v => _showMaster1PatternOverlay = v);
+            AddLayer(_layout.Master2Pattern, "Patrón M2", _showMaster2PatternOverlay, v => _showMaster2PatternOverlay = v);
+            AddLayer(_layout.Master1Search, "Búsqueda M1", _showMaster1SearchOverlay, v => _showMaster1SearchOverlay = v);
+            AddLayer(_layout.Master2Search, "Búsqueda M2", _showMaster2SearchOverlay, v => _showMaster2SearchOverlay = v);
+            foreach (var roi in CollectSavedInspectionRois().Where(IsInspectionRoiEnabled))
             {
-                Text = labelText,
-                Foreground = Brushes.Black,
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(6, 2, 6, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-
-            var eye = new TextBlock
-            {
-                Text = isVisible ? "👁" : "🚫",
-                Foreground = isVisible ? Brushes.Black : Brushes.DimGray,
-                FontSize = 12,
-                FontWeight = FontWeights.Bold,
-                Margin = new Thickness(6, 2, 0, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            eye.Text = isVisible ? "ON" : "OFF";
-
-            var stack = new StackPanel { Orientation = Orientation.Horizontal };
-            stack.Children.Add(text);
-            stack.Children.Add(eye);
-
-            var border = new Border
-            {
-                CornerRadius = new CornerRadius(4),
-                Background = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = isVisible ? Brushes.Black : Brushes.DimGray,
-                BorderThickness = new Thickness(1.5),
-                Margin = new Thickness(0, 0, 0, 6),
-                Child = stack,
-                Tag = roi,
-                Cursor = Cursors.Hand
-            };
-
-            border.MouseLeftButtonUp += (s, e) =>
-            {
-                ToggleRoiVisibility(roi.Role);
-                UpdateRoiHud();
-                e.Handled = true;
-            };
-
-            return border;
-        }
-
-        private static bool UseModernHudVisibilityToggles => true;
-
-        private FrameworkElement CreateHudVisibilityRow(string label, bool isVisible, Action<bool> setVisible)
-        {
-            var text = new TextBlock
-            {
-                Text = label,
-                Foreground = Brushes.Black,
-                FontFamily = new FontFamily("Segoe UI"),
-                FontSize = _isPresentationCompactLayout ? 8.2 : 8.5,
-                FontWeight = FontWeights.SemiBold,
-                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 4, 0) : new Thickness(0, 0, 6, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                LineHeight = _isPresentationCompactLayout ? 9.5 : 9,
-                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                TextWrapping = TextWrapping.NoWrap,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-
-            var toggle = CreateHudVisibilityToggle(isVisible);
-            var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = _isPresentationCompactLayout ? 66 : 94 });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(text);
-            Grid.SetColumn(toggle, 1);
-            row.Children.Add(toggle);
-
-            var border = new Border
-            {
-                CornerRadius = new CornerRadius(4),
-                Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = isVisible ? Brushes.Black : Brushes.DimGray,
-                BorderThickness = new Thickness(1),
-                Margin = _isPresentationCompactLayout ? new Thickness(0, 0, 0, 2) : new Thickness(0, 0, 0, 1),
-                Padding = _isPresentationCompactLayout ? new Thickness(4, 1, 4, 1) : new Thickness(6, 0, 6, 0),
-                Child = row,
-                Cursor = Cursors.Hand,
-                MinWidth = _isPresentationCompactLayout ? 104 : 145,
-                MaxWidth = _isPresentationCompactLayout ? 128 : 177
-            };
-
-            void Apply(bool now)
-            {
-                setVisible(now);
-                border.BorderBrush = now ? Brushes.Black : Brushes.DimGray;
-                toggle.ToolTip = now ? "Visible" : "Hidden";
+                AddLayer(roi, ResolveRoiLabelText(roi) ?? roi.Label ?? "Inspección", IsRoiRoleVisible(roi.Role),
+                    v => SetRoiVisibility(roi.Role, v));
             }
-
-            toggle.Checked += (_, e) =>
-            {
-                Apply(true);
-                e.Handled = true;
-            };
-
-            toggle.Unchecked += (_, e) =>
-            {
-                Apply(false);
-                e.Handled = true;
-            };
-
-            return border;
-        }
-
-        private ToggleButton CreateHudVisibilityToggle(bool isVisible)
-        {
-            var toggle = new ToggleButton
-            {
-                Width = _isPresentationCompactLayout ? 30 : 30,
-                Height = _isPresentationCompactLayout ? 16 : 11,
-                IsChecked = isVisible,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Background = Brushes.Transparent,
-                BorderBrush = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(0),
-                Cursor = Cursors.Hand,
-                ToolTip = isVisible ? "Visible" : "Hidden",
-                FocusVisualStyle = null
-            };
-
-            if (TryFindResource("HudVisibilityToggleTemplate") is ControlTemplate template)
-            {
-                toggle.Template = template;
-            }
-
-            return toggle;
-        }
-
-        private void ToggleRoiVisibility(RoiRole role)
-        {
-            if (!_roiCheckboxHasRoi.TryGetValue(role, out var hasRoi) || !hasRoi)
-            {
-                return;
-            }
-
-            bool newState = !GetRoiVisibility(role);
-            SetRoiVisibility(role, newState);
-            RedrawAllRois();
+            RoiHudOverlay.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void RefreshCreateButtonsEnabled()

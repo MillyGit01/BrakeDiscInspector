@@ -59,10 +59,11 @@
 
     <TabControl ItemsSource="{Binding InspectionRois}"
                 ItemContainerStyle="{StaticResource InspectionDatasetTabItemStyle}"
-                SelectedItem="{Binding SelectedInspectionRoi}">
+                SelectedItem="{Binding SelectedInspectionRoi}"
+                HorizontalContentAlignment="Stretch">
         <TabControl.ItemTemplate>
             <DataTemplate DataType="{x:Type m:InspectionRoiConfig}">
-                <TextBlock Text="{Binding Name}"
+                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextWrapping="Wrap" MaxWidth="140"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type TabItem}}}"/>
             </DataTemplate>
         </TabControl.ItemTemplate>

@@ -43,7 +43,7 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="36" />
-        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Padding" Value="9,6,6,6" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
@@ -257,13 +257,6 @@
             </Trigger>
         </Style.Triggers>
     </Style>
-    <sys:Boolean x:Key="MasterEditor.Adaptive">True</sys:Boolean>
-    <sys:Double x:Key="MasterEditor.Width">NaN</sys:Double>
-    <sys:Double x:Key="MasterEditor.Height">NaN</sys:Double>
-    <sys:Double x:Key="MasterEditor.MatchWidth">NaN</sys:Double>
-    <HorizontalAlignment x:Key="MasterEditor.Alignment">Stretch</HorizontalAlignment>
-    <Thickness x:Key="MasterEditor.AnalyzeMargin">0,0,0,12</Thickness>
-    <Thickness x:Key="MasterEditor.ClearMargin">0,0,0,0</Thickness>
     <sys:String x:Key="OpenImageFolder">Abrir carpeta</sys:String>
     <sys:String x:Key="OpenImageFolderTooltip">Abrir una carpeta de fotos (Ctrl+O)</sys:String>
     <sys:String x:Key="ImageFolderEmpty">Abre una carpeta para ver las fotos</sys:String>

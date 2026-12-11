@@ -2,6 +2,25 @@
 
 This document describes the WPF GUI under `gui/` as implemented in the repository.
 
+## Dashboard and classic view
+
+The dashboard opens in Spanish and supports light and dark themes. Select **Vista clásica** to return to the original controls or **Dashboard** to switch back. **Ctrl+Shift+D** switches views in the current window, including while editing. The same image, ROI editor and workflow stay alive when switching. Launch the executable with `--classic` or `--dashboard` to override the saved view for one session. View and dashboard theme preferences live in `%LOCALAPPDATA%\BrakeDiscInspector\dashboard.json`.
+
+The exact laboratory appearance is saved in `config/perfil-visual-laboratorio/`. To restore it on another Windows installation, close the inspector, back up any existing `dashboard.json` and `gui_setup.json` in `%LOCALAPPDATA%\BrakeDiscInspector`, then copy both files from the saved profile to that directory and open the inspector.
+
+| Dashboard destination | Existing tools |
+|---|---|
+| Operación · Resumen | Active recipe, inspection scale, latest verdict per ROI and live equipment status |
+| Operación · Lotes | Folder selection, run, pause, stop and results by ROI |
+| Receta y modelos · Recetas | Load, save and manage layout profiles, recipe number and lighting |
+| Receta y modelos · Másteres | Draw, edit and locate the two master patterns and search regions |
+| Receta y modelos · Ajuste fino | Matchers, rotation, scale, thresholds and matching presets |
+| Receta y modelos · Inspección ROI | Configure and evaluate inspection regions, view heatmaps and regions |
+| Receta y modelos · Datos ROI | Per-ROI samples, training, calibration and evaluation |
+| Equipo · Conexiones | PLC, cameras, acquisition cycle and turntable controls |
+
+The image viewer, thumbnail strip and inspection keyboard shortcuts are shared by both views. The classic **Setup GUI** panel retains the existing typography and custom palette controls.
+
 ## Responsibilities (GUI vs Backend)
 **GUI (source of truth for geometry):**
 - ROI drawing and editing (rect/circle/annulus).
@@ -82,21 +101,14 @@ Cache risk: master patterns are cached by path + `mtime` + size. If you overwrit
 - Apply the same rule in manual and batch views.
 - Heatmap scale and opacity controls use translucent backgrounds and are only visible with a loaded image.
 
-### Object Visibility HUD
-- The HUD is titled `OBJECT VISIBILITY`.
-- The HUD uses vertically aligned toggle controls.
-- Selected ROI outlines are black; unselected/hidden styling uses dark gray.
-- The HUD is hidden until an image is loaded.
-
-### OK/NG Badge
-- Square badge (width == height).
-- **NG:** red square, white text `NG`, very bold typography.
-- **OK:** green square, white text `OK`, very bold typography.
-- The badge is placed inside the canvas, near the upper-right quadrant but offset from the edge.
+### Canvas controls
+- Expand the layers control to show or hide individual master patterns, search areas and inspection regions.
+- Expand the ROI scores control to see the inspection scores. Both panels start folded to keep the photograph visible.
+- The result appears over the photograph as green **OK** or red **NG** lettering. Both use a transparent background. NG uses a font size 25% larger than OK.
 
 ### Edit Mode Indicator
 - Active ROI editing shows a yellow canvas frame.
-- The lower-left canvas label `Edit Mode` is visible only while ROI editing is active.
+- The lower-left canvas label `Edición de ROI` is visible while editing an ROI.
 
 ## Theme and Setup GUI
 - Light/dark theme switching updates shared WPF brushes used by buttons, list boxes, text inputs, and common controls.

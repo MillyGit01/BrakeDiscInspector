@@ -7,6 +7,7 @@
         xmlns:m="clr-namespace:BrakeDiscInspector_GUI_ROI.Models"
         xmlns:services="clr-namespace:BrakeDiscInspector_GUI_ROI.Services"
         xmlns:workflow="clr-namespace:BrakeDiscInspector_GUI_ROI.Workflow"
+        xmlns:views="clr-namespace:BrakeDiscInspector_GUI_ROI.Views"
         xmlns:conv="clr-namespace:BrakeDiscInspector_GUI_ROI.Converters"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
@@ -22,21 +23,27 @@
         mc:Ignorable="d" Height="707">
 
     <Window.Resources>
+        <Style x:Key="RoiFormCombo" TargetType="ComboBox" BasedOn="{StaticResource CompactComboBoxStyle}">
+            <Setter Property="Padding" Value="8,2,26,2"/>
+        </Style>
         <conv:BoolToEditSaveTextConverter x:Key="BoolToEditSaveText" />
         <conv:BoolToBrushConverter x:Key="BoolToBrush" />
         <conv:BatchCellStatusToBrushConverter x:Key="BatchCellStatusToBrush" />
+        <DataTemplate x:Key="Inspection.BatchCell">
+            <Ellipse Width="18" Height="18" Fill="{Binding Converter={StaticResource BatchCellStatusToBrush}}" />
+        </DataTemplate>
         <conv:RoiPanelModeToVisibilityConverter x:Key="RoiPanelModeToVisibility" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <SolidColorBrush x:Key="BrushAppBackground" Color="#FFF3F3F3" />
 
-        <SolidColorBrush x:Key="CanvasOverlayPanelBrush" Color="#8FFFFFFF" />
-        <SolidColorBrush x:Key="CanvasOverlayBorderBrush" Color="#22000000" />
+        <SolidColorBrush x:Key="CanvasOverlayPanelBrush" Color="#F5FFFFFF" />
+        <SolidColorBrush x:Key="CanvasOverlayBorderBrush" Color="#909AA8AB" />
         <SolidColorBrush x:Key="CanvasOverlayButtonBrush" Color="#28FFFFFF" />
         <SolidColorBrush x:Key="CanvasOverlayButtonHoverBrush" Color="#4DFFFFFF" />
         <SolidColorBrush x:Key="CanvasOverlayButtonPressedBrush" Color="#66000000" />
         <SolidColorBrush x:Key="CanvasOverlayInkBrush" Color="#FF111111" />
         <SolidColorBrush x:Key="CanvasOverlayTrackBrush" Color="#7A000000" />
-        <SolidColorBrush x:Key="CanvasOverlayTrackFillBrush" Color="#E6111111" />
+        <SolidColorBrush x:Key="CanvasOverlayTrackFillBrush" Color="#00776D" />
         <sys:Double x:Key="Presentation.ThumbnailPanelMinHeight">150</sys:Double>
         <sys:Double x:Key="Presentation.ThumbnailStripHeight">104</sys:Double>
         <sys:Double x:Key="Presentation.ThumbnailItemWidth">100</sys:Double>
@@ -46,35 +53,92 @@
         <sys:Double x:Key="Presentation.OpenFolderButtonHeight">38</sys:Double>
         <sys:Double x:Key="Presentation.OpenFolderButtonMinWidth">140</sys:Double>
 
-        <ControlTemplate x:Key="HudVisibilityToggleTemplate" TargetType="{x:Type ToggleButton}">
-            <Grid Width="{TemplateBinding Width}" Height="{TemplateBinding Height}" SnapsToDevicePixels="True">
-                <Border x:Name="SwitchTrack"
-                        CornerRadius="5.5"
-                        Background="#80555555"/>
-                <Ellipse x:Name="SwitchKnob"
-                         Width="7"
-                         Height="7"
-                         Margin="2"
-                         Fill="White"
-                         Stroke="#33000000"
-                         StrokeThickness="1"
-                         HorizontalAlignment="Left"
-                         VerticalAlignment="Center"/>
-            </Grid>
-            <ControlTemplate.Triggers>
-                <Trigger Property="IsChecked" Value="True">
-                    <Setter TargetName="SwitchTrack" Property="Background" Value="Black"/>
-                    <Setter TargetName="SwitchKnob" Property="HorizontalAlignment" Value="Right"/>
-                </Trigger>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="SwitchTrack" Property="Opacity" Value="0.82"/>
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter TargetName="SwitchTrack" Property="Opacity" Value="0.45"/>
-                    <Setter TargetName="SwitchKnob" Property="Opacity" Value="0.7"/>
-                </Trigger>
-            </ControlTemplate.Triggers>
-        </ControlTemplate>
+        <Style x:Key="CanvasToolPanel" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CanvasOverlayPanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CanvasOverlayBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="Padding" Value="3"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource CanvasOverlayInkBrush}"/>
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="CanvasHud_PreviewMouseLeftButtonDown"/>
+            <EventSetter Event="PreviewMouseMove" Handler="CanvasHud_PreviewMouseMove"/>
+            <EventSetter Event="PreviewMouseLeftButtonUp" Handler="CanvasHud_PreviewMouseLeftButtonUp"/>
+            <EventSetter Event="LostMouseCapture" Handler="CanvasHud_LostMouseCapture"/>
+            <EventSetter Event="SizeChanged" Handler="CanvasTool_SizeChanged"/>
+        </Style>
+
+        <Style x:Key="CanvasGrip" TargetType="TextBlock">
+            <Setter Property="Text" Value="⋮"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{DynamicResource CanvasOverlayInkBrush}"/>
+            <Setter Property="Opacity" Value="0.72"/>
+            <Setter Property="Margin" Value="1,0,2,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="SizeAll"/>
+            <Setter Property="ToolTip" Value="Arrastrar panel"/>
+        </Style>
+
+        <Style x:Key="CanvasToolToggle" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource CanvasOverlayInkBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="MinHeight" Value="25"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Surface" Background="Transparent" CornerRadius="4" Padding="5,2">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}"
+                                      StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Stretch="Uniform" Width="14" Height="14" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                                <Path x:Name="Chevron" Data="M 0,0 L 3.5,3.5 7,0" Stroke="{TemplateBinding Foreground}"
+                                      StrokeThickness="1.5" VerticalAlignment="Center" Margin="7,0,0,0" RenderTransformOrigin=".5,.5"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource CanvasOverlayButtonBrush}"/>
+                                <Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="180"/></Setter.Value></Setter>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource CanvasOverlayButtonHoverBrush}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource CanvasOverlayButtonHoverBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CanvasLayerRow" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource CanvasOverlayInkBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="MinHeight" Value="25"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Surface" Background="Transparent" CornerRadius="4" Padding="5,2">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Right" Width="25" Height="14" Margin="8,0,0,0">
+                                    <Border x:Name="Track" Background="{DynamicResource CanvasOverlayTrackBrush}" CornerRadius="7"/>
+                                    <Ellipse x:Name="Knob" Width="8" Height="8" Margin="3,0" Fill="{DynamicResource CanvasOverlayPanelBrush}" HorizontalAlignment="Left"/>
+                                </Grid>
+                                <TextBlock Text="{TemplateBinding Content}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource CanvasOverlayTrackFillBrush}"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource CanvasOverlayButtonHoverBrush}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource CanvasOverlayButtonHoverBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <ControlTemplate x:Key="CanvasOverlayButtonTemplate" TargetType="{x:Type ui:Button}">
             <Border x:Name="ButtonRoot"
@@ -91,11 +155,11 @@
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="ButtonRoot" Property="Background" Value="{StaticResource CanvasOverlayButtonHoverBrush}" />
+                    <Setter TargetName="ButtonRoot" Property="Background" Value="{DynamicResource CanvasOverlayButtonHoverBrush}" />
                     <Setter TargetName="ButtonRoot" Property="BorderBrush" Value="#44000000" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter TargetName="ButtonRoot" Property="Background" Value="{StaticResource CanvasOverlayButtonPressedBrush}" />
+                    <Setter TargetName="ButtonRoot" Property="Background" Value="{DynamicResource CanvasOverlayButtonPressedBrush}" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter TargetName="ButtonRoot" Property="Opacity" Value="0.45" />
@@ -106,8 +170,8 @@
         <Style x:Key="CanvasOverlayIconButtonStyle"
                TargetType="{x:Type ui:Button}"
                BasedOn="{StaticResource IconOnlyButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource CanvasOverlayButtonBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource CanvasOverlayInkBrush}" />
+            <Setter Property="Background" Value="{DynamicResource CanvasOverlayButtonBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource CanvasOverlayInkBrush}" />
             <Setter Property="BorderBrush" Value="#26000000" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="0" />
@@ -126,7 +190,7 @@
                             <Border Height="5"
                                     VerticalAlignment="Center"
                                     CornerRadius="2.5"
-                                    Background="{StaticResource CanvasOverlayTrackBrush}" />
+                                    Background="{DynamicResource CanvasOverlayTrackBrush}" />
                             <Track x:Name="PART_Track"
                                    VerticalAlignment="Center"
                                    IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
@@ -138,7 +202,7 @@
                                             <ControlTemplate TargetType="{x:Type RepeatButton}">
                                                 <Border Height="5"
                                                         CornerRadius="2.5"
-                                                        Background="{StaticResource CanvasOverlayTrackFillBrush}" />
+                                                        Background="{DynamicResource CanvasOverlayTrackFillBrush}" />
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
@@ -164,7 +228,7 @@
                                                 <Border Width="13"
                                                         Height="13"
                                                         CornerRadius="6.5"
-                                                        Background="{StaticResource CanvasOverlayTrackFillBrush}"
+                                                        Background="{DynamicResource CanvasOverlayTrackFillBrush}"
                                                         BorderBrush="#CCFFFFFF"
                                                         BorderThickness="1" />
                                             </ControlTemplate>
@@ -202,7 +266,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- ===== Top bar ===== -->
-        <Border Grid.Row="0"
+        <Border x:Name="ClassicBrand" Grid.Row="0"
                 Grid.Column="0"
                 Background="{DynamicResource UI.Brush.NavBackground}"
                 BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
@@ -276,6 +340,9 @@
                             VerticalAlignment="Center"
                             HorizontalAlignment="Right"
                             Margin="0">
+                    <ui:Button x:Name="DashboardModeButton" Content="Dashboard" Click="ToggleDashboard_Click"
+                               Style="{StaticResource AppButtonStyle}" Margin="0,0,8,0"
+                               ToolTip="Abrir el dashboard (Ctrl+Mayús+D)"/>
                     <ui:ToggleSwitch x:Name="CompactModeSwitch"
                                      Content="Compact mode"
                                      IsChecked="{Binding IsCompactModeEnabled, Mode=TwoWay, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
@@ -797,161 +864,101 @@
                                 Visibility="{Binding RoiPanelMode, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Converter={StaticResource RoiPanelModeToVisibility}, ConverterParameter=Master}"
                                 d:Visibility="Collapsed">
                         <StackPanel x:Name="MasterDefaultPanel" Visibility="Visible">
-                            <GroupBox x:Name="MasterRoiGroup"
-                                      Header="Master ROI"
-                                      Margin="0,0,0,0" Height="202" ScrollViewer.VerticalScrollBarVisibility="Disabled" Width="441" HorizontalAlignment="Left">
-                                <Grid Margin="8">
+                            <GroupBox x:Name="MasterRoiGroup" Header="Master ROI">
+                                <views:DashboardEditorGrid Margin="2" MinimumRowWidth="386">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="11*"/>
-                                        <ColumnDefinition Width="203*"/>
-                                        <ColumnDefinition Width="211*"/>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-
-                                    <StackPanel Grid.Column="0" Grid.ColumnSpan="2">
-                                        <TextBlock Text="Master 1" FontWeight="SemiBold" Margin="0,0,0,6" FontSize="18" Width="165" HorizontalAlignment="Left"/>
-                                        <Grid Width="218" HorizontalAlignment="Right" Height="34">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="0"/>
-                                                <ColumnDefinition/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Shape:" VerticalAlignment="Top" Height="18" HorizontalAlignment="Left" Grid.ColumnSpan="3" Margin="4,6,0,0"/>
-                                            <ComboBox x:Name="ComboMasterRoiShape" Grid.Column="2" Margin="55,0,28,0" Width="135" Style="{StaticResource CompactComboBoxStyle}">
-                                                <ComboBoxItem Content="Rectangle"/>
-                                                <ComboBoxItem Content="Circle"/>
-                                                <ComboBoxItem Content="Annulus"/>
-                                            </ComboBox>
-                                        </Grid>
-                                        <Grid Margin="0,0,0,6" Width="216" HorizontalAlignment="Left">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="26"/>
-                                                <ColumnDefinition Width="24"/>
-                                                <ColumnDefinition/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Type:" VerticalAlignment="Center" Margin="0,0,8,0" Height="19" Grid.ColumnSpan="2"/>
-                                            <ComboBox x:Name="ComboMasterRoiRole" Grid.Column="2" RenderTransformOrigin="0.521,0.527" HorizontalAlignment="Left" Width="135" Style="{StaticResource CompactComboBoxStyle}" Margin="1,0,0,0" SelectionChanged="MasterRole_SelectionChanged"/>
-                                        </Grid>
-                                        <WrapPanel Width="140" RenderTransformOrigin="0.515,0.547" HorizontalAlignment="Right" Margin="75,0,0,0">
-                                            <ui:Button x:Name="BtnEditM1"
-                                                       MinHeight="26"
-                                                       Padding="8,4"
-                                                       ToolTip="Edit Master 1"
-                                                       Click="BtnEditM1_Click" Height="37" Width="37" HorizontalAlignment="Center">
+                                    <StackPanel Grid.Column="0" Margin="0,0,0,6">
+                                        <TextBlock Text="Master 1" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Shape" Margin="0,0,0,3"/>
+                                        <ComboBox x:Name="ComboMasterRoiShape" Style="{StaticResource RoiFormCombo}"
+                                                  AutomationProperties.Name="Master 1 shape">
+                                            <ComboBoxItem Content="Rectangle"/>
+                                            <ComboBoxItem Content="Circle"/>
+                                            <ComboBoxItem Content="Annulus"/>
+                                        </ComboBox>
+                                        <TextBlock Text="Type" Margin="0,6,0,3"/>
+                                        <ComboBox x:Name="ComboMasterRoiRole" Style="{StaticResource RoiFormCombo}"
+                                                  AutomationProperties.Name="Master 1 type" SelectionChanged="MasterRole_SelectionChanged"/>
+                                        <WrapPanel Margin="0,6,0,0">
+                                            <ui:Button x:Name="BtnEditM1" Style="{StaticResource IconOnlyButtonStyle}" Margin="0,0,4,0"
+                                                       Click="BtnEditM1_Click" ToolTip="Edit Master 1" AutomationProperties.Name="Edit Master 1">
                                                 <ui:SymbolIcon x:Name="IconEditM1" Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
                                             </ui:Button>
-                                            <ui:Button x:Name="BtnM1_Remove"
-                                                       MinHeight="26"
-                                                       Padding="8,4"
-                                                       Click="BtnM1_Remove_Click" Width="37" Height="37" VerticalAlignment="Stretch" HorizontalAlignment="Left">
-                                                <StackPanel Orientation="Horizontal" Height="22" HorizontalAlignment="Left" RenderTransformOrigin="1,0.521" Width="17">
-                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" Margin="0,0,8,0" FontSize="16"/>
-                                                </StackPanel>
+                                            <ui:Button x:Name="BtnM1_Remove" Style="{StaticResource IconOnlyButtonStyle}" Margin="0,0,4,0"
+                                                       Click="BtnM1_Remove_Click" ToolTip="Remove Master 1" AutomationProperties.Name="Remove Master 1">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
                                             </ui:Button>
-                                            <ui:Button x:Name="BtnM1_Create"
-                                                       MinHeight="26"
-                                                       Padding="8,4"
-                                                       Click="BtnM1_Create_Click" Width="37" Height="37" HorizontalAlignment="Left">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Height="18" Width="15">
-                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Add24}" Margin="0,0,8,0" FontSize="16"/>
-                                                </StackPanel>
+                                            <ui:Button x:Name="BtnM1_Create" Style="{StaticResource IconOnlyButtonStyle}" Margin="0"
+                                                       Click="BtnM1_Create_Click" ToolTip="Create Master 1" AutomationProperties.Name="Create Master 1">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Add24}" FontSize="16"/>
                                             </ui:Button>
                                         </WrapPanel>
                                     </StackPanel>
-
-                                    <StackPanel Grid.Column="2" Margin="3,0,0,0" HorizontalAlignment="Left" Width="198">
-                                        <TextBlock Text="Master 2" FontWeight="SemiBold" FontSize="18" Width="146" HorizontalAlignment="Left" Margin="0,0,0,6"/>
-                                        <Grid HorizontalAlignment="Left">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" MinWidth="50"/>
-                                                <ColumnDefinition/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Shape:" VerticalAlignment="Center" Margin="0,0,8,0" Height="17"/>
-                                            <ComboBox x:Name="ComboM2Shape" Grid.Column="1" HorizontalAlignment="Center" Width="135" VerticalAlignment="Center" Style="{StaticResource CompactComboBoxStyle}">
-                                                <ComboBoxItem Content="Rectangle"/>
-                                                <ComboBoxItem Content="Circle"/>
-                                                <ComboBoxItem Content="Annulus"/>
-                                            </ComboBox>
-                                        </Grid>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" MinWidth="40"/>
-                                                <ColumnDefinition/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Type:" VerticalAlignment="Center" Margin="0,0,8,0" Height="19"/>
-                                            <ComboBox x:Name="ComboM2Role" Grid.Column="1" Margin="10,0,0,0" HorizontalAlignment="Left" Width="135" Style="{StaticResource CompactComboBoxStyle}" SelectionChanged="MasterRole_SelectionChanged"/>
-                                        </Grid>
-                                        <WrapPanel Width="124" HorizontalAlignment="Right" Margin="60,7,0,0">
-                                            <ui:Button x:Name="BtnEditM2"
-                                                       MinHeight="26"
-                                                       Padding="8,4"
-                                                       ToolTip="Edit Master 2"
-                                                       Click="BtnEditM2_Click" Width="37" Height="37">
+                                    <StackPanel Grid.Column="2" Margin="0,0,0,6">
+                                        <TextBlock Text="Master 2" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Shape" Margin="0,0,0,3"/>
+                                        <ComboBox x:Name="ComboM2Shape" Style="{StaticResource RoiFormCombo}"
+                                                  AutomationProperties.Name="Master 2 shape">
+                                            <ComboBoxItem Content="Rectangle"/>
+                                            <ComboBoxItem Content="Circle"/>
+                                            <ComboBoxItem Content="Annulus"/>
+                                        </ComboBox>
+                                        <TextBlock Text="Type" Margin="0,6,0,3"/>
+                                        <ComboBox x:Name="ComboM2Role" Style="{StaticResource RoiFormCombo}"
+                                                  AutomationProperties.Name="Master 2 type" SelectionChanged="MasterRole_SelectionChanged"/>
+                                        <WrapPanel Margin="0,6,0,0">
+                                            <ui:Button x:Name="BtnEditM2" Style="{StaticResource IconOnlyButtonStyle}" Margin="0,0,4,0"
+                                                       Click="BtnEditM2_Click" ToolTip="Edit Master 2" AutomationProperties.Name="Edit Master 2">
                                                 <ui:SymbolIcon x:Name="IconEditM2" Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
                                             </ui:Button>
-                                            <ui:Button x:Name="BtnM2_Remove"
-                                                       MinHeight="26"
-                                                       Padding="8,4"
-                                                       Click="BtnM2_Remove_Click" Width="37" HorizontalAlignment="Left" Height="37">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Width="16">
-                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" Margin="0,0,8,0" FontSize="16"/>
-                                                </StackPanel>
+                                            <ui:Button x:Name="BtnM2_Remove" Style="{StaticResource IconOnlyButtonStyle}" Margin="0,0,4,0"
+                                                       Click="BtnM2_Remove_Click" ToolTip="Remove Master 2" AutomationProperties.Name="Remove Master 2">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
                                             </ui:Button>
-                                            <ui:Button x:Name="BtnM2_Create"
-                                                       MinHeight="26"
-                                                       Padding="8,4"
-                                                       Click="BtnM2_Create_Click" RenderTransformOrigin="4.067,0.5" HorizontalAlignment="Left" Width="37" Height="37">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Width="16">
-                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Add24}" Margin="0,0,8,0" FontSize="16"/>
-                                                </StackPanel>
+                                            <ui:Button x:Name="BtnM2_Create" Style="{StaticResource IconOnlyButtonStyle}" Margin="0"
+                                                       Click="BtnM2_Create_Click" ToolTip="Create Master 2" AutomationProperties.Name="Create Master 2">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Add24}" FontSize="16"/>
                                             </ui:Button>
                                         </WrapPanel>
                                     </StackPanel>
-                                </Grid>
+                                </views:DashboardEditorGrid>
                             </GroupBox>
-                            <Grid Margin="0,12,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-
-                                <ui:Button x:Name="BtnAnalyzeMaster"
-                                           Grid.Column="0"
-                                           Click="BtnAnalyzeMaster_Click"
-                                           HorizontalAlignment="Left"
-                                           Margin="0,0,8,0">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Target24}" Margin="0,0,8,0" FontSize="16"/>
+                            <WrapPanel Margin="0,8,0,2">
+                                <ui:Button x:Name="BtnAnalyzeMaster" Click="BtnAnalyzeMaster_Click" Margin="0,0,6,6">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Target24}" Margin="0,0,6,0" FontSize="16"/>
                                         <TextBlock Text="Force Analyze Master" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </ui:Button>
-
-                                <ui:Button x:Name="BtnClearCanvas"
-                                           Grid.Column="1"
-                                           Click="BtnClearCanvas_Click"
-                                           Margin="20,0,0,0" HorizontalAlignment="Left" Width="149">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Eraser24}" Margin="0,0,8,0" FontSize="16"/>
+                                <ui:Button x:Name="BtnClearCanvas" Click="BtnClearCanvas_Click" Margin="0,0,6,6">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Eraser24}" Margin="0,0,6,0" FontSize="16"/>
                                         <TextBlock Text="Clear Canvas" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </ui:Button>
-                            </Grid>
-
-                            <GroupBox Header="Match Options"
-                                      Width="260"
-                                      DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" HorizontalAlignment="Left" Margin="0,30,0,12">
-                                <StackPanel Margin="8,4,0,0">
-                                    <StackPanel Orientation="Horizontal" Margin="0,15,0,8">
-                                        <TextBlock Text="RotRange:" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="TxtRot" Width="60" Margin="4,0,8,0" Text="10"/>
-                                        <TextBlock Text="ScaleMin:" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="TxtSMin" Width="59" Margin="4,0,8,0" Text="0.95"/>
-                                        <TextBlock Text="ScaleMax:" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="TxtSMax" Width="60" Margin="4,0,0,0" Text="1.05"/>
-                                    </StackPanel>
-                                    <WrapPanel Height="56" Width="128" HorizontalAlignment="Left">
-                                        <ui:Button x:Name="BtnSavePreset" Click="BtnSavePreset_Click" Margin="0,20,8,0">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" Margin="0,0,8,0" FontSize="16"/>
+                            </WrapPanel>
+                            <GroupBox Header="Match Options">
+                                <StackPanel Margin="2">
+                                    <WrapPanel>
+                                        <StackPanel Width="98" Margin="0,0,8,6">
+                                            <TextBlock Text="Rotation range" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="TxtRot" Text="10" AutomationProperties.Name="Rotation range"/>
+                                        </StackPanel>
+                                        <StackPanel Width="98" Margin="0,0,8,6">
+                                            <TextBlock Text="Min. scale" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="TxtSMin" Text="0.95" AutomationProperties.Name="Min. scale"/>
+                                        </StackPanel>
+                                        <StackPanel Width="98" Margin="0,0,8,6">
+                                            <TextBlock Text="Max. scale" Margin="0,0,0,3"/>
+                                            <TextBox x:Name="TxtSMax" Text="1.05" AutomationProperties.Name="Max. scale"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <ui:Button x:Name="BtnSavePreset" Click="BtnSavePreset_Click" Margin="0,0,6,6">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" Margin="0,0,6,0" FontSize="16"/>
                                                 <TextBlock Text="Save Preset" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </ui:Button>
@@ -960,90 +967,55 @@
                             </GroupBox>
                         </StackPanel>
 
-                        <StackPanel x:Name="MasterAdvancedOptionsPanel"
-                                    Visibility="Collapsed"
-                                    Margin="0,8,0,0">
-                            <Grid Margin="0,12,0,0">
+                        <StackPanel x:Name="MasterAdvancedOptionsPanel" Visibility="Collapsed"
+                                    DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}">
+                            <views:DashboardEditorGrid MinimumRowWidth="340">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" MinWidth="221"/>
-                                    <ColumnDefinition Width="9"/>
-                                    <ColumnDefinition Width="Auto" MinWidth="228"/>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <GroupBox Header="Analyze Options M1"
-                                          UseLayoutRounding="False"
-                                          Grid.Column="0"
-                                          Margin="10,0,10,11"
-                                          DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}">
-                                    <StackPanel Margin="0,4,0,0">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Width="195">
-                                            <TextBlock Text="Feature:" VerticalAlignment="Center" Margin="0,0,8,0" HorizontalAlignment="Left"/>
-                                            <ComboBox x:Name="ComboFeature" Width="138"
-                                                      Style="{StaticResource CompactComboBoxStyle}"
-                                                      SelectedValuePath="Content"
-                                                      SelectedValue="{Binding AnalyzeFeatureM1, Mode=TwoWay}">
-                                                <ComboBoxItem Content="auto"/>
-                                                <ComboBoxItem Content="sift"/>
-                                                <ComboBoxItem Content="orb"/>
-                                                <ComboBoxItem Content="tm_rot"/>
-                                                <ComboBoxItem Content="edges"/>
-                                            </ComboBox>
-                                        </StackPanel>
-
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Width="191" HorizontalAlignment="Left">
-                                            <TextBlock Text="Threshold" VerticalAlignment="Center" Margin="0,0,1,0"/>
-                                            <TextBox x:Name="TxtThr" Width="128"
-                                                     Margin="4,0,0,0"
-                                                     Text="{Binding AnalyzeThrM1, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Height="37"/>
-                                        </StackPanel>
+                                <GroupBox Header="Analyze Options M1" Grid.Column="0" Margin="0,0,0,8">
+                                    <StackPanel Margin="2">
+                                        <TextBlock Text="Feature" Margin="0,0,0,3"/>
+                                        <ComboBox x:Name="ComboFeature" Style="{StaticResource RoiFormCombo}"
+                                                  AutomationProperties.Name="Master 1 feature" SelectedValuePath="Content"
+                                                  SelectedValue="{Binding AnalyzeFeatureM1, Mode=TwoWay}">
+                                            <ComboBoxItem Content="auto"/>
+                                            <ComboBoxItem Content="sift"/>
+                                            <ComboBoxItem Content="orb"/>
+                                            <ComboBoxItem Content="tm_rot"/>
+                                            <ComboBoxItem Content="edges"/>
+                                        </ComboBox>
+                                        <TextBlock Text="Threshold" Margin="0,6,0,3"/>
+                                        <TextBox x:Name="TxtThr" AutomationProperties.Name="Master 1 threshold"
+                                                 Text="{Binding AnalyzeThrM1, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                     </StackPanel>
                                 </GroupBox>
-                                <GroupBox Header="Analyze Options M2"
-                                          Grid.Column="2"
-                                          Margin="0,0,0,12"
-                                          DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}">
-                                    <StackPanel Margin="8,4,0,0">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
-                                            <TextBlock Text="Feature:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                            <ComboBox x:Name="ComboFeatureM2" Width="138"
-                                                      Style="{StaticResource CompactComboBoxStyle}"
-                                                      SelectedValuePath="Content"
-                                                      SelectedValue="{Binding AnalyzeFeatureM2, Mode=TwoWay}">
-                                                <ComboBoxItem Content="auto"/>
-                                                <ComboBoxItem Content="sift"/>
-                                                <ComboBoxItem Content="orb"/>
-                                                <ComboBoxItem Content="tm_rot"/>
-                                                <ComboBoxItem Content="edges"/>
-                                            </ComboBox>
-                                        </StackPanel>
-
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Width="221" HorizontalAlignment="Left">
-                                            <TextBlock Text="Threshold" VerticalAlignment="Center" Margin="0,0,1,0" Width="63"/>
-                                            <TextBox x:Name="TxtThrM2" Width="128"
-                                                     Text="{Binding AnalyzeThrM2, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Height="37"/>
-                                        </StackPanel>
+                                <GroupBox Header="Analyze Options M2" Grid.Column="2" Margin="0,0,0,8">
+                                    <StackPanel Margin="2">
+                                        <TextBlock Text="Feature" Margin="0,0,0,3"/>
+                                        <ComboBox x:Name="ComboFeatureM2" Style="{StaticResource RoiFormCombo}"
+                                                  AutomationProperties.Name="Master 2 feature" SelectedValuePath="Content"
+                                                  SelectedValue="{Binding AnalyzeFeatureM2, Mode=TwoWay}">
+                                            <ComboBoxItem Content="auto"/>
+                                            <ComboBoxItem Content="sift"/>
+                                            <ComboBoxItem Content="orb"/>
+                                            <ComboBoxItem Content="tm_rot"/>
+                                            <ComboBoxItem Content="edges"/>
+                                        </ComboBox>
+                                        <TextBlock Text="Threshold" Margin="0,6,0,3"/>
+                                        <TextBox x:Name="TxtThrM2" AutomationProperties.Name="Master 2 threshold"
+                                                 Text="{Binding AnalyzeThrM2, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                     </StackPanel>
                                 </GroupBox>
-                            </Grid>
-                            <GroupBox Header="Analyze Options"
-                                      Width="240"
-                                      Height="204"
-                                      Padding="8,16,8,8"
-                                      ScrollViewer.CanContentScroll="True"
-                                      DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}">
-                                <StackPanel Margin="8,4,0,0">
-                                    <StackPanel Height="102" CanVerticallyScroll="True">
-                                        <CheckBox x:Name="ChkDisableRot"
-                                                  Content="Disable rot"
-                                                  IsChecked="{Binding DisableRot, Mode=TwoWay}"/>
-                                        <CheckBox x:Name="ChkScaleLock"
-                                                  Content="Lock scale"
-                                                  IsChecked="{Binding ScaleLock, Mode=TwoWay}"/>
-                                        <CheckBox x:Name="ChkUseLocalMatcher"
-                                                  Content="Use local matcher"
-                                                  ToolTip="Force local matcher"
-                                                  IsChecked="True"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0"/>
+                            </views:DashboardEditorGrid>
+                            <GroupBox Header="Analyze Options">
+                                <StackPanel Margin="2">
+                                    <CheckBox x:Name="ChkDisableRot" Content="Disable rot" Margin="0,2,0,4"
+                                              IsChecked="{Binding DisableRot, Mode=TwoWay}"/>
+                                    <CheckBox x:Name="ChkScaleLock" Content="Lock scale" Margin="0,2,0,4"
+                                              IsChecked="{Binding ScaleLock, Mode=TwoWay}"/>
+                                    <CheckBox x:Name="ChkUseLocalMatcher" Content="Use local matcher" Margin="0,2"
+                                              ToolTip="Force local matcher" IsChecked="True"/>
                                 </StackPanel>
                             </GroupBox>
                         </StackPanel>
@@ -1056,516 +1028,532 @@
                         <StackPanel x:Name="InspectionDefaultPanel">
                             <GroupBox x:Name="InspectionRoisGroup" Header="Inspection ROIs" Margin="0,0,0,0">
                                 <StackPanel Margin="8,4,0,0">
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4" VerticalAlignment="Center" HorizontalAlignment="Left">
-                                        <TextBlock Text="Inspection 1" Width="95" VerticalAlignment="Center"/>
-                                        <ComboBox x:Name="CmbShapeInspection1"
-                                              Width="80"
-                                              Style="{StaticResource CompactComboBoxStyle}"
-                                              Tag="1"
-                                              ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                              SelectedItem="{Binding DataContext.InspectionRois[0].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
-                                              SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0" UseLayoutRounding="False"/>
-                                        <ui:Button x:Name="BtnCreateInspection1"
+                                    <views:DashboardEditorGrid MinimumRowWidth="416" Margin="0,3,0,3">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Grid Margin="0,1,6,1" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Inspection 1" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <ComboBox Grid.Column="1" AutomationProperties.Name="Inspection 1 shape" x:Name="CmbShapeInspection1"
+                                                Style="{StaticResource RoiFormCombo}"
+                                                Tag="1"
+                                                ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                SelectedItem="{Binding DataContext.InspectionRois[0].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
+                                                SelectionChanged="InspectionShape_SelectionChanged"/>
+                                        </Grid>
+                                        <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <ui:Button x:Name="BtnCreateInspection1"
+                                                   Margin="4,0,0,0"
+                                                   Style="{StaticResource IconOnlyButton}"
+                                                   ToolTip="Create ROI 1"
+                                                   Tag="1"
+                                                   Click="BtnCreateInspection_Click">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.AddSquare24}" FontSize="16"/>
+                                            </ui:Button>
+                                            <ui:Button Margin="4,0,0,0"
+                                                   DataContext="{Binding DataContext.InspectionRois[0], ElementName=WorkflowHost}"
+                                                   Click="BtnToggleEdit_Click"
+                                                   IsEnabled="{Binding Enabled}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Setter Property="ToolTip" Value="Edit ROI 1"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection1, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[0].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsEditable}" Value="True">
+                                                                <Setter Property="Content">
+                                                                    <Setter.Value>
+                                                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" FontSize="16"/>
+                                                                    </Setter.Value>
+                                                                </Setter>
+                                                                <Setter Property="ToolTip" Value="Save ROI 1"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnAddOkInspection1"
+                                                   Margin="4,0,0,0"
+                                                   ToolTip="Add ROI 1 to OK"
+                                                   Command="{Binding DataContext.AddRoiToOkCommand, ElementName=WorkflowHost}"
+                                                   CommandParameter="{Binding Inspection1}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.CheckmarkCircle24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection1, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[0].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnAddNgInspection1"
+                                                   Margin="4,0,0,0"
+                                                   ToolTip="Add ROI 1 to NG"
+                                                   Command="{Binding DataContext.AddRoiToNgCommand, ElementName=WorkflowHost}"
+                                                   CommandParameter="{Binding Inspection1}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DismissCircle24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection1, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[0].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnRemoveInspection1"
+                                                   Margin="4,0,0,0"
+                                                   ToolTip="Remove ROI 1"
+                                                   Click="BtnRemoveInspection1_Click">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection1, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <CheckBox
+                                                      Margin="6,0,0,0"
+                                                      VerticalAlignment="Center"
+                                                      ToolTip="Enable/disable Inspection ROI 1"
+                                                      IsChecked="{Binding DataContext.InspectionRois[0].Enabled,
+                                                                          ElementName=WorkflowHost,
+                                                                          Mode=TwoWay,
+                                                                          UpdateSourceTrigger=PropertyChanged}"/>
+                                        </WrapPanel>
+                                    </views:DashboardEditorGrid>
+
+                                    <views:DashboardEditorGrid MinimumRowWidth="416" Margin="0,3,0,3">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Grid Margin="0,1,6,1" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Inspection 2" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <ComboBox Grid.Column="1" AutomationProperties.Name="Inspection 2 shape" x:Name="CmbShapeInspection2"
+                                                Style="{StaticResource RoiFormCombo}"
+                                                Tag="2"
+                                                ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                SelectedItem="{Binding DataContext.InspectionRois[1].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
+                                                SelectionChanged="InspectionShape_SelectionChanged"/>
+                                        </Grid>
+                                        <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <ui:Button x:Name="BtnCreateInspection2"
                                                Margin="4,0,0,0"
                                                Style="{StaticResource IconOnlyButton}"
-                                               ToolTip="Create ROI 1"
-                                               Tag="1"
+                                               ToolTip="Create ROI 2"
+                                               Tag="2"
                                                Click="BtnCreateInspection_Click">
-                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.AddSquare24}" FontSize="16"/>
-                                        </ui:Button>
-                                        <ui:Button Margin="4,0,0,0"
-                                               DataContext="{Binding DataContext.InspectionRois[0], ElementName=WorkflowHost}"
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.AddSquare24}" FontSize="16"/>
+                                            </ui:Button>
+                                            <ui:Button Margin="4,0,0,0"
+                                               DataContext="{Binding DataContext.InspectionRois[1], ElementName=WorkflowHost}"
                                                Click="BtnToggleEdit_Click"
                                                IsEnabled="{Binding Enabled}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Setter Property="ToolTip" Value="Edit ROI 1"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection1, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[0].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsEditable}" Value="True">
-                                                            <Setter Property="Content">
-                                                                <Setter.Value>
-                                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" FontSize="16"/>
-                                                                </Setter.Value>
-                                                            </Setter>
-                                                            <Setter Property="ToolTip" Value="Save ROI 1"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnAddOkInspection1"
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Setter Property="ToolTip" Value="Edit ROI 2"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection2, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[1].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsEditable}" Value="True">
+                                                                <Setter Property="Content">
+                                                                    <Setter.Value>
+                                                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" FontSize="16"/>
+                                                                    </Setter.Value>
+                                                                </Setter>
+                                                                <Setter Property="ToolTip" Value="Save ROI 2"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnAddOkInspection2"
                                                Margin="4,0,0,0"
-                                               ToolTip="Add ROI 1 to OK"
+                                               ToolTip="Add ROI 2 to OK"
                                                Command="{Binding DataContext.AddRoiToOkCommand, ElementName=WorkflowHost}"
-                                               CommandParameter="{Binding Inspection1}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.CheckmarkCircle24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection1, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[0].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnAddNgInspection1"
+                                               CommandParameter="{Binding Inspection2}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.CheckmarkCircle24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection2, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[1].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnAddNgInspection2"
                                                Margin="4,0,0,0"
-                                               ToolTip="Add ROI 1 to NG"
+                                               ToolTip="Add ROI 2 to NG"
                                                Command="{Binding DataContext.AddRoiToNgCommand, ElementName=WorkflowHost}"
-                                               CommandParameter="{Binding Inspection1}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DismissCircle24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection1, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[0].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnRemoveInspection1"
+                                               CommandParameter="{Binding Inspection2}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DismissCircle24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection2, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[1].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnRemoveInspection2"
                                                Margin="4,0,0,0"
-                                               ToolTip="Remove ROI 1"
-                                               Click="BtnRemoveInspection1_Click">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection1, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <CheckBox Width="20"
-                                                  Height="20"
-                                                  Margin="6,6,0,0"
-                                                  VerticalAlignment="Center"
-                                                  ToolTip="Enable/disable Inspection ROI 1"
-                                                  IsChecked="{Binding DataContext.InspectionRois[0].Enabled,
-                                                                      ElementName=WorkflowHost,
-                                                                      Mode=TwoWay,
-                                                                      UpdateSourceTrigger=PropertyChanged}"/>
-                                    </StackPanel>
+                                               ToolTip="Remove ROI 2"
+                                               Click="BtnRemoveInspection2_Click">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection2, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <CheckBox
+                                                      Margin="6,0,0,0"
+                                                      VerticalAlignment="Center"
+                                                      ToolTip="Enable/disable Inspection ROI 2"
+                                                      IsChecked="{Binding DataContext.InspectionRois[1].Enabled,
+                                                                          ElementName=WorkflowHost,
+                                                                          Mode=TwoWay,
+                                                                          UpdateSourceTrigger=PropertyChanged}"/>
+                                        </WrapPanel>
+                                    </views:DashboardEditorGrid>
 
-                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,4" VerticalAlignment="Center">
-                                        <TextBlock Text="Inspection 2" Width="95" VerticalAlignment="Center"/>
-                                        <ComboBox x:Name="CmbShapeInspection2"
-                                          Width="80"
-                                          Style="{StaticResource CompactComboBoxStyle}"
-                                          Tag="2"
-                                          ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                          SelectedItem="{Binding DataContext.InspectionRois[1].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
-                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0"/>
-                                        <ui:Button x:Name="BtnCreateInspection2"
-                                           Margin="4,0,0,0"
-                                           Style="{StaticResource IconOnlyButton}"
-                                           ToolTip="Create ROI 2"
-                                           Tag="2"
-                                           Click="BtnCreateInspection_Click">
-                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.AddSquare24}" FontSize="16"/>
-                                        </ui:Button>
-                                        <ui:Button Margin="4,0,0,0"
-                                           DataContext="{Binding DataContext.InspectionRois[1], ElementName=WorkflowHost}"
-                                           Click="BtnToggleEdit_Click"
-                                           IsEnabled="{Binding Enabled}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Setter Property="ToolTip" Value="Edit ROI 2"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection2, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[1].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsEditable}" Value="True">
-                                                            <Setter Property="Content">
-                                                                <Setter.Value>
-                                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" FontSize="16"/>
-                                                                </Setter.Value>
-                                                            </Setter>
-                                                            <Setter Property="ToolTip" Value="Save ROI 2"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnAddOkInspection2"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Add ROI 2 to OK"
-                                           Command="{Binding DataContext.AddRoiToOkCommand, ElementName=WorkflowHost}"
-                                           CommandParameter="{Binding Inspection2}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.CheckmarkCircle24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection2, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[1].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnAddNgInspection2"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Add ROI 2 to NG"
-                                           Command="{Binding DataContext.AddRoiToNgCommand, ElementName=WorkflowHost}"
-                                           CommandParameter="{Binding Inspection2}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DismissCircle24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection2, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[1].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnRemoveInspection2"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Remove ROI 2"
-                                           Click="BtnRemoveInspection2_Click">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection2, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <CheckBox Width="20"
-                                                  Height="20"
-                                                  Margin="6,6,0,0"
-                                                  VerticalAlignment="Center"
-                                                  ToolTip="Enable/disable Inspection ROI 2"
-                                                  IsChecked="{Binding DataContext.InspectionRois[1].Enabled,
-                                                                      ElementName=WorkflowHost,
-                                                                      Mode=TwoWay,
-                                                                      UpdateSourceTrigger=PropertyChanged}"/>
-                                    </StackPanel>
+                                    <views:DashboardEditorGrid MinimumRowWidth="416" Margin="0,3,0,3">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Grid Margin="0,1,6,1" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Inspection 3" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <ComboBox Grid.Column="1" AutomationProperties.Name="Inspection 3 shape" x:Name="CmbShapeInspection3"
+                                                Style="{StaticResource RoiFormCombo}"
+                                                Tag="3"
+                                                ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                SelectedItem="{Binding DataContext.InspectionRois[2].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
+                                                SelectionChanged="InspectionShape_SelectionChanged"/>
+                                        </Grid>
+                                        <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <ui:Button x:Name="BtnCreateInspection3"
+                                               Margin="4,0,0,0"
+                                               Style="{StaticResource IconOnlyButton}"
+                                               ToolTip="Create ROI 3"
+                                               Tag="3"
+                                               Click="BtnCreateInspection_Click">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.AddSquare24}" FontSize="16"/>
+                                            </ui:Button>
+                                            <ui:Button Margin="4,0,0,0"
+                                               DataContext="{Binding DataContext.InspectionRois[2], ElementName=WorkflowHost}"
+                                               Click="BtnToggleEdit_Click"
+                                               IsEnabled="{Binding Enabled}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Setter Property="ToolTip" Value="Edit ROI 3"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection3, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[2].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsEditable}" Value="True">
+                                                                <Setter Property="Content">
+                                                                    <Setter.Value>
+                                                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" FontSize="16"/>
+                                                                    </Setter.Value>
+                                                                </Setter>
+                                                                <Setter Property="ToolTip" Value="Save ROI 3"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnAddOkInspection3"
+                                               Margin="4,0,0,0"
+                                               ToolTip="Add ROI 3 to OK"
+                                               Command="{Binding DataContext.AddRoiToOkCommand, ElementName=WorkflowHost}"
+                                               CommandParameter="{Binding Inspection3}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.CheckmarkCircle24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection3, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[2].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnAddNgInspection3"
+                                               Margin="4,0,0,0"
+                                               ToolTip="Add ROI 3 to NG"
+                                               Command="{Binding DataContext.AddRoiToNgCommand, ElementName=WorkflowHost}"
+                                               CommandParameter="{Binding Inspection3}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DismissCircle24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection3, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[2].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnRemoveInspection3"
+                                               Margin="4,0,0,0"
+                                               ToolTip="Remove ROI 3"
+                                               Click="BtnRemoveInspection3_Click">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection3, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <CheckBox
+                                                      Margin="6,0,0,0"
+                                                      VerticalAlignment="Center"
+                                                      ToolTip="Enable/disable Inspection ROI 3"
+                                                      IsChecked="{Binding DataContext.InspectionRois[2].Enabled,
+                                                                          ElementName=WorkflowHost,
+                                                                          Mode=TwoWay,
+                                                                          UpdateSourceTrigger=PropertyChanged}"/>
+                                        </WrapPanel>
+                                    </views:DashboardEditorGrid>
 
-                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,4" VerticalAlignment="Center">
-                                        <TextBlock Text="Inspection 3" Width="95" VerticalAlignment="Center"/>
-                                        <ComboBox x:Name="CmbShapeInspection3"
-                                          Width="80"
-                                          Style="{StaticResource CompactComboBoxStyle}"
-                                          Tag="3"
-                                          ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                          SelectedItem="{Binding DataContext.InspectionRois[2].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
-                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0"/>
-                                        <ui:Button x:Name="BtnCreateInspection3"
-                                           Margin="4,0,0,0"
-                                           Style="{StaticResource IconOnlyButton}"
-                                           ToolTip="Create ROI 3"
-                                           Tag="3"
-                                           Click="BtnCreateInspection_Click">
-                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.AddSquare24}" FontSize="16"/>
-                                        </ui:Button>
-                                        <ui:Button Margin="4,0,0,0"
-                                           DataContext="{Binding DataContext.InspectionRois[2], ElementName=WorkflowHost}"
-                                           Click="BtnToggleEdit_Click"
-                                           IsEnabled="{Binding Enabled}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Setter Property="ToolTip" Value="Edit ROI 3"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection3, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[2].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsEditable}" Value="True">
-                                                            <Setter Property="Content">
-                                                                <Setter.Value>
-                                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" FontSize="16"/>
-                                                                </Setter.Value>
-                                                            </Setter>
-                                                            <Setter Property="ToolTip" Value="Save ROI 3"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnAddOkInspection3"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Add ROI 3 to OK"
-                                           Command="{Binding DataContext.AddRoiToOkCommand, ElementName=WorkflowHost}"
-                                           CommandParameter="{Binding Inspection3}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.CheckmarkCircle24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection3, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[2].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnAddNgInspection3"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Add ROI 3 to NG"
-                                           Command="{Binding DataContext.AddRoiToNgCommand, ElementName=WorkflowHost}"
-                                           CommandParameter="{Binding Inspection3}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DismissCircle24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection3, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[2].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnRemoveInspection3"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Remove ROI 3"
-                                           Click="BtnRemoveInspection3_Click">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection3, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <CheckBox Width="20"
-                                                  Height="20"
-                                                  Margin="6,6,0,0"
-                                                  VerticalAlignment="Center"
-                                                  ToolTip="Enable/disable Inspection ROI 3"
-                                                  IsChecked="{Binding DataContext.InspectionRois[2].Enabled,
-                                                                      ElementName=WorkflowHost,
-                                                                      Mode=TwoWay,
-                                                                      UpdateSourceTrigger=PropertyChanged}"/>
-                                    </StackPanel>
-
-                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,12" Width="446" HorizontalAlignment="Left">
-                                        <TextBlock Text="Inspection 4" Width="95" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-                                        <ComboBox x:Name="CmbShapeInspection4"
-                                          Width="80"
-                                          Style="{StaticResource CompactComboBoxStyle}"
-                                          Tag="4"
-                                          ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                          SelectedItem="{Binding DataContext.InspectionRois[3].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
-                                          SelectionChanged="InspectionShape_SelectionChanged" Margin="20,0,0,0"/>
-                                        <ui:Button x:Name="BtnCreateInspection4"
-                                           Margin="4,0,0,0"
-                                           Style="{StaticResource IconOnlyButton}"
-                                           ToolTip="Create ROI 4"
-                                           Tag="4"
-                                           Click="BtnCreateInspection_Click">
-                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.AddSquare24}" FontSize="16"/>
-                                        </ui:Button>
-                                        <ui:Button Margin="4,0,0,0"
-                                           DataContext="{Binding DataContext.InspectionRois[3], ElementName=WorkflowHost}"
-                                           Click="BtnToggleEdit_Click"
-                                           IsEnabled="{Binding Enabled}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Setter Property="ToolTip" Value="Edit ROI 4"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection4, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[3].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsEditable}" Value="True">
-                                                            <Setter Property="Content">
-                                                                <Setter.Value>
-                                                                    <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" FontSize="16"/>
-                                                                </Setter.Value>
-                                                            </Setter>
-                                                            <Setter Property="ToolTip" Value="Save ROI 4"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnAddOkInspection4"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Add ROI 4 to OK"
-                                           Command="{Binding DataContext.AddRoiToOkCommand, ElementName=WorkflowHost}"
-                                           CommandParameter="{Binding Inspection4}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.CheckmarkCircle24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection4, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[3].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnAddNgInspection4"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Add ROI 4 to NG"
-                                           Command="{Binding DataContext.AddRoiToNgCommand, ElementName=WorkflowHost}"
-                                           CommandParameter="{Binding Inspection4}">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DismissCircle24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection4, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding DataContext.InspectionRois[3].Enabled, ElementName=WorkflowHost}" Value="False">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <ui:Button x:Name="BtnRemoveInspection4"
-                                           Margin="4,0,0,0"
-                                           ToolTip="Remove ROI 4"
-                                           Click="BtnRemoveInspection4_Click">
-                                            <ui:Button.Style>
-                                                <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
-                                                    <Setter Property="IsEnabled" Value="True"/>
-                                                    <Setter Property="Content">
-                                                        <Setter.Value>
-                                                            <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.Inspection4, ElementName=WorkflowHost}" Value="{x:Null}">
-                                                            <Setter Property="IsEnabled" Value="False"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                        </ui:Button>
-                                        <CheckBox Width="20"
-                                                  Height="20"
-                                                  VerticalAlignment="Center"
-                                                  ToolTip="Enable/disable Inspection ROI 4"
-                                                  IsChecked="{Binding DataContext.InspectionRois[3].Enabled,
-                                                                      ElementName=WorkflowHost,
-                                                                      Mode=TwoWay,
-                                                                      UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" Margin="6,6,0,0"/>
-                                    </StackPanel>
+                                    <views:DashboardEditorGrid MinimumRowWidth="416" Margin="0,3,0,3">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Grid Margin="0,1,6,1" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="Inspection 4" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <ComboBox Grid.Column="1" AutomationProperties.Name="Inspection 4 shape" x:Name="CmbShapeInspection4"
+                                                Style="{StaticResource RoiFormCombo}"
+                                                Tag="4"
+                                                ItemsSource="{Binding AvailableShapes, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                SelectedItem="{Binding DataContext.InspectionRois[3].Shape, ElementName=WorkflowHost, Mode=TwoWay}"
+                                                SelectionChanged="InspectionShape_SelectionChanged"/>
+                                        </Grid>
+                                        <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <ui:Button x:Name="BtnCreateInspection4"
+                                               Margin="4,0,0,0"
+                                               Style="{StaticResource IconOnlyButton}"
+                                               ToolTip="Create ROI 4"
+                                               Tag="4"
+                                               Click="BtnCreateInspection_Click">
+                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.AddSquare24}" FontSize="16"/>
+                                            </ui:Button>
+                                            <ui:Button Margin="4,0,0,0"
+                                               DataContext="{Binding DataContext.InspectionRois[3], ElementName=WorkflowHost}"
+                                               Click="BtnToggleEdit_Click"
+                                               IsEnabled="{Binding Enabled}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Edit24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Setter Property="ToolTip" Value="Edit ROI 4"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection4, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[3].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsEditable}" Value="True">
+                                                                <Setter Property="Content">
+                                                                    <Setter.Value>
+                                                                        <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Save24}" FontSize="16"/>
+                                                                    </Setter.Value>
+                                                                </Setter>
+                                                                <Setter Property="ToolTip" Value="Save ROI 4"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnAddOkInspection4"
+                                               Margin="4,0,0,0"
+                                               ToolTip="Add ROI 4 to OK"
+                                               Command="{Binding DataContext.AddRoiToOkCommand, ElementName=WorkflowHost}"
+                                               CommandParameter="{Binding Inspection4}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.CheckmarkCircle24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection4, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[3].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnAddNgInspection4"
+                                               Margin="4,0,0,0"
+                                               ToolTip="Add ROI 4 to NG"
+                                               Command="{Binding DataContext.AddRoiToNgCommand, ElementName=WorkflowHost}"
+                                               CommandParameter="{Binding Inspection4}">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.DismissCircle24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection4, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DataContext.InspectionRois[3].Enabled, ElementName=WorkflowHost}" Value="False">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button x:Name="BtnRemoveInspection4"
+                                               Margin="4,0,0,0"
+                                               ToolTip="Remove ROI 4"
+                                               Click="BtnRemoveInspection4_Click">
+                                                <ui:Button.Style>
+                                                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource IconOnlyButtonStyle}">
+                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                        <Setter Property="Content">
+                                                            <Setter.Value>
+                                                                <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Delete24}" FontSize="16"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.Inspection4, ElementName=WorkflowHost}" Value="{x:Null}">
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <CheckBox
+                                                      VerticalAlignment="Center"
+                                                      ToolTip="Enable/disable Inspection ROI 4"
+                                                      IsChecked="{Binding DataContext.InspectionRois[3].Enabled,
+                                                                          ElementName=WorkflowHost,
+                                                                          Mode=TwoWay,
+                                                                          UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" Margin="6,0,0,0"/>
+                                        </WrapPanel>
+                                    </views:DashboardEditorGrid>
 
                                     <workflow:WorkflowControl x:Name="WorkflowHost"
                                                               ShowInspectionDatasetSection="False"
@@ -1730,32 +1718,28 @@
                             <DataGridTemplateColumn Header="ROI 1" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Ellipse Width="18" Height="18"
-                                                 Fill="{Binding ROI1, Converter={StaticResource BatchCellStatusToBrush}}"/>
+                                        <ContentPresenter Content="{Binding ROI1}" ContentTemplate="{DynamicResource Inspection.BatchCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="ROI 2" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Ellipse Width="18" Height="18"
-                                                 Fill="{Binding ROI2, Converter={StaticResource BatchCellStatusToBrush}}"/>
+                                        <ContentPresenter Content="{Binding ROI2}" ContentTemplate="{DynamicResource Inspection.BatchCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="ROI 3" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Ellipse Width="18" Height="18"
-                                                 Fill="{Binding ROI3, Converter={StaticResource BatchCellStatusToBrush}}"/>
+                                        <ContentPresenter Content="{Binding ROI3}" ContentTemplate="{DynamicResource Inspection.BatchCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="ROI 4" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Ellipse Width="18" Height="18"
-                                                 Fill="{Binding ROI4, Converter={StaticResource BatchCellStatusToBrush}}"/>
+                                        <ContentPresenter Content="{Binding ROI4}" ContentTemplate="{DynamicResource Inspection.BatchCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -3016,7 +3000,7 @@
                 </Grid>
             </ScrollViewer>
         </Grid>
-        <Border Grid.Row="1"
+        <Border x:Name="ClassicNavigation" Grid.Row="1"
                 Grid.Column="0"
                 BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
                 BorderThickness="0,0,1,0"
@@ -3136,6 +3120,35 @@
             </StackPanel>
         </Border>
 
+        <views:DashboardRail x:Name="DashboardRail" Grid.Row="0" Grid.RowSpan="2" Grid.Column="0"
+                            Visibility="Collapsed" ButtonBase.Click="DashboardNavigation_Click"/>
+        <Border x:Name="DashboardHeader" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3"
+                Visibility="Collapsed" Padding="16,8" MinHeight="64"
+                Background="{DynamicResource Dashboard.Brush.Panel}" BorderBrush="{DynamicResource Dashboard.Brush.Stroke}" BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock x:Name="DashboardSection" Style="{DynamicResource Dashboard.Caption}" Text="OPERACIÓN"/>
+                    <TextBlock x:Name="DashboardPage" Text="Resumen de inspección" TextTrimming="CharacterEllipsis" Style="{DynamicResource Dashboard.PageTitle}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{DynamicResource Dashboard.ToolbarButton}" Click="DashboardCompact_Click" Margin="0,0,6,0"
+                            ToolTip="Cambiar el tamaño de los controles del visor" AutomationProperties.Name="Modo compacto del visor">
+                        <ui:SymbolIcon Symbol="ZoomOut24" FontSize="16"/>
+                    </Button>
+                    <Button x:Name="DashboardThemeButton" MinWidth="122" Style="{DynamicResource Dashboard.ToolbarButton}" Click="DashboardTheme_Click"
+                            Margin="0,0,6,0" ToolTip="Cambiar tema claro u oscuro" AutomationProperties.Name="Cambiar tema">
+                        <StackPanel Orientation="Horizontal"><ui:SymbolIcon x:Name="DashboardThemeIcon" FontSize="15" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="DashboardThemeText" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel>
+                    </Button>
+                    <Button x:Name="ClassicModeButton" Style="{DynamicResource Dashboard.ToolbarButton}" Content="Vista clásica"
+                            ToolTip="Volver a la interfaz clásica (Ctrl+Mayús+D)" Click="ToggleDashboard_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <views:DashboardOverview x:Name="DashboardHome" ButtonBase.Click="DashboardNavigation_Click" Grid.Row="1" Grid.Column="1" Visibility="Collapsed"
+                                 DataContext="{Binding DataContext, ElementName=WorkflowHost}"/>
+
         <GridSplitter x:Name="PanelSplitter" Grid.Row="1" Grid.Column="2" Style="{StaticResource PanelGridSplitterStyle}" ShowsPreview="True" ResizeBehavior="PreviousAndNext" DragCompleted="PanelSplitter_OnDragCompleted" Margin="0" />
 
         <!-- ===== Viewer/Canvas (right) ===== -->
@@ -3150,7 +3163,7 @@
                 <AdornerDecorator Grid.Row="1" Margin="0,8,0,0">
                     <Grid x:Name="CanvasShell"
                           Background="#111"
-                          ClipToBounds="True"
+                          ClipToBounds="True" SizeChanged="CanvasSurface_SizeChanged"
                           PreviewMouseWheel="CanvasShell_PreviewMouseWheel">
                         <Grid x:Name="CanvasContentHost"
                               Panel.ZIndex="0"
@@ -3183,98 +3196,61 @@
                                    VerticalAlignment="Stretch"/>
                         </Grid>
                         <Border BorderBrush="#FFFFD400"
-                                    BorderThickness="4"
+                                    BorderThickness="2"
                                     Background="Transparent"
                                     IsHitTestVisible="False"
                                     Panel.ZIndex="360"
                                     Visibility="{Binding IsRoiEditModeActive, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Converter={StaticResource BoolToVisibility}}"/>
-                        <Border HorizontalAlignment="Left"
-                                    VerticalAlignment="Bottom"
-                                    Margin="18"
-                                    Padding="12,7"
-                                    Background="#D9FFD400"
-                                    CornerRadius="4"
-                                    IsHitTestVisible="False"
-                                    Panel.ZIndex="370"
-                                    Visibility="{Binding IsRoiEditModeActive, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="Edit Mode"
-                                           Foreground="Black"
-                                           FontFamily="Segoe UI"
-                                           FontSize="18"
-                                           FontWeight="Black"/>
-                        </Border>
-                        <Grid x:Name="DiskStatusHUD"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Top"
-                                   Margin="0,32,32,0"
-                                  Panel.ZIndex="950"
-                                  Visibility="Collapsed"
-                                  IsHitTestVisible="True">
-                            <Border x:Name="DiskStatusPanel"
-                                        Width="96"
-                                        Height="96"
-                                        MinWidth="96"
-                                        MinHeight="96"
-                                        Background="Transparent"
-                                        BorderBrush="Transparent"
-                                        BorderThickness="0"
-                                        CornerRadius="4"
-                                        Padding="0"
-                                        Cursor="Arrow"
-                                        PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
-                                        PreviewMouseMove="CanvasHud_PreviewMouseMove"
-                                        PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
-                                        LostMouseCapture="CanvasHud_LostMouseCapture">
-                                <StackPanel VerticalAlignment="Center"
-                                            HorizontalAlignment="Stretch">
-                                    <TextBlock x:Name="DiskStatusText"
-                                                   Text=""
-                                                   FontFamily="Calibri"
-                                                   FontWeight="Black"
-                                                   FontSize="46"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center"
-                                                   TextAlignment="Center"
-                                                   Foreground="White"/>
-                                    <TextBlock x:Name="DiskStatusDetailsText"
-                                                   Text=""
-                                                   Margin="0,4,0,0"
-                                                   FontFamily="Segoe UI"
-                                                   FontWeight="Bold"
-                                                   FontSize="{DynamicResource UI.FontSize.DiskStatusDetails}"
-                                                   TextAlignment="Left"
-                                                   Foreground="White"/>
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-                        <Grid x:Name="RoiScoreHudOverlay"
-                                  HorizontalAlignment="Right"
-                                  VerticalAlignment="Top"
-                                  Margin="0,154,32,0"
-                                  Panel.ZIndex="940"
-                                  Visibility="Collapsed"
-                                  IsHitTestVisible="True">
-                            <Border x:Name="RoiScoreHudPanel"
-                                        Background="{StaticResource CanvasOverlayPanelBrush}"
-                                        BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="6"
-                                        Padding="8"
-                                        Cursor="Arrow"
-                                        PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
-                                        PreviewMouseMove="CanvasHud_PreviewMouseMove"
-                                        PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
-                                        LostMouseCapture="CanvasHud_LostMouseCapture">
-                                <Border.Effect>
-                                    <DropShadowEffect Color="#66000000"
-                                                      BlurRadius="10"
-                                                      ShadowDepth="0"/>
-                                </Border.Effect>
-                                <StackPanel x:Name="RoiScoreHudStack"/>
-                            </Border>
-                        </Grid>
+                        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,10,0" Panel.ZIndex="950">
+                            <Grid x:Name="DiskStatusHUD" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                  Panel.ZIndex="950" Visibility="Collapsed">
+                                <Border x:Name="DiskStatusPanel" Style="{StaticResource CanvasToolPanel}" Background="Transparent"
+                                        BorderThickness="0" Padding="0" Cursor="SizeAll" ToolTip="Veredicto global">
+                                    <StackPanel>
+                                        <TextBlock x:Name="DiskStatusText" FontFamily="Segoe UI" FontWeight="Bold" FontSize="46"
+                                                   TextAlignment="Right" Foreground="#3DE070">
+                                            <TextBlock.Effect><DropShadowEffect Color="#121B22" ShadowDepth="1" BlurRadius="4" Opacity="1"/></TextBlock.Effect>
+                                        </TextBlock>
+                                        <TextBlock x:Name="DiskStatusDetailsText" Visibility="Collapsed" Foreground="White"
+                                                   FontSize="{DynamicResource UI.FontSize.DiskStatusDetails}" TextAlignment="Right">
+                                            <TextBlock.Effect><DropShadowEffect Color="#0B1419" ShadowDepth="1" BlurRadius="3" Opacity="1"/></TextBlock.Effect>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <Grid x:Name="RoiScoreHudOverlay" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                  Margin="0,4,0,0" Panel.ZIndex="940" Visibility="Collapsed">
+                                <Border x:Name="RoiScoreHudPanel" Style="{StaticResource CanvasToolPanel}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <TextBlock Style="{StaticResource CanvasGrip}"/>
+                                            <ToggleButton x:Name="RoiScoresToggle" Style="{StaticResource CanvasToolToggle}" Content="Puntos ROI" Tag="M1,14 L15,14 M3,11 L3,7 M8,11 L8,2 M13,11 L13,5"
+                                                          AutomationProperties.Name="Puntuaciones ROI" ToolTip="Ver puntuaciones, umbrales y posición de cada ROI"
+                                                          Checked="CanvasTool_Checked"/>
+                                        </StackPanel>
+                                        <StackPanel x:Name="RoiScoreHudStack" Margin="4,4,4,2"
+                                                    Visibility="{Binding IsChecked, ElementName=RoiScoresToggle, Converter={StaticResource BoolToVisibility}}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
                     </Grid>
                 </AdornerDecorator>
+                <Border x:Name="DashboardEmptyViewer" Grid.Row="1" IsHitTestVisible="False" Margin="0,8,0,0"
+                        Background="{DynamicResource Dashboard.Brush.Panel}" BorderBrush="{DynamicResource Dashboard.Brush.Stroke}" BorderThickness="1">
+                    <Border.Style>
+                        <Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+                            <MultiDataTrigger><MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Visibility, ElementName=DashboardHeader}" Value="Visible"/>
+                                <Condition Binding="{Binding Source, ElementName=ImgMain}" Value="{x:Null}"/>
+                            </MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible"/></MultiDataTrigger>
+                        </Style.Triggers></Style>
+                    </Border.Style>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="Camera24" FontSize="32" Foreground="{DynamicResource Dashboard.Brush.Accent}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Esperando imagen" FontSize="19" Margin="0,8,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource Dashboard.Brush.Ink}"/>
+                    </StackPanel>
+                </Border>
 
                 <Border x:Name="SnackPanel"
                   Grid.Row="1"
@@ -3283,266 +3259,113 @@
                   VerticalAlignment="Top"
                   Margin="0,12,0,0"
                   Padding="20,12"
-                  Background="#F22C2C2C"
-                  CornerRadius="8"
+                  Background="{DynamicResource CanvasOverlayPanelBrush}" BorderBrush="{DynamicResource CanvasOverlayBorderBrush}" BorderThickness="1"
+                  CornerRadius="7"
                   Visibility="Collapsed"
                   Panel.ZIndex="900"
                   IsHitTestVisible="False">
                     <TextBlock x:Name="SnackText"
-                       Foreground="White"
+                       Foreground="{DynamicResource CanvasOverlayInkBrush}"
                         FontWeight="SemiBold"
                         FontSize="13"
                         TextWrapping="Wrap"
                         MaxWidth="900"/>
                 </Border>
 
-                <!-- ===== HUD: ROI list (top-left) ===== -->
-                <Grid x:Name="RoiHudOverlay"
-                Grid.Row="1"
-                VerticalAlignment="Top"
-                HorizontalAlignment="Left"
-                Margin="18,36,0,0"
-                MaxWidth="356"
-                MaxHeight="480"
-                Panel.ZIndex="400"
-                IsHitTestVisible="True"
-                Visibility="Collapsed">
-                    <Border x:Name="RoiHudPanel"
-                      Background="{StaticResource CanvasOverlayPanelBrush}"
-                      BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
-                      BorderThickness="1"
-                      CornerRadius="6"
-                      Padding="5"
-                      MaxWidth="356"
-                      MaxHeight="480"
-                      HorizontalAlignment="Left"
-                      VerticalAlignment="Top"
-                      Cursor="Arrow"
-                      PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
-                      PreviewMouseMove="CanvasHud_PreviewMouseMove"
-                      PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
-                      LostMouseCapture="CanvasHud_LostMouseCapture">
-                        <Border.LayoutTransform>
-                            <ScaleTransform ScaleX="1.48" ScaleY="1.48"/>
-                        </Border.LayoutTransform>
-                        <Border.Effect>
-                            <DropShadowEffect Color="#66000000"
-                                    BlurRadius="7"
-                                    ShadowDepth="0" />
-                        </Border.Effect>
-                        <ScrollViewer MaxHeight="220"
-                                      VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled"
-                                      Focusable="False">
-                            <StackPanel x:Name="RoiHudStack" />
-                        </ScrollViewer>
-                    </Border>
-                </Grid>
-
-                <Border x:Name="LayoutNameHud"
-                        Grid.Row="1"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Bottom"
-                        Margin="12,0,0,12"
-                        Padding="8,4"
-                        CornerRadius="4"
-                        Background="#7F000000"
-                        IsHitTestVisible="True"
-                        Panel.ZIndex="950"
-                        Cursor="Arrow"
-                        PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
-                        PreviewMouseMove="CanvasHud_PreviewMouseMove"
-                        PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
-                        LostMouseCapture="CanvasHud_LostMouseCapture">
-                        <TextBlock Text="{Binding LayoutNameDisplay}"
-                               FontFamily="Calibri"
-                               FontSize="34"
-                               FontWeight="SemiBold"
-                               Foreground="White"
-                               TextTrimming="CharacterEllipsis"/>
-                </Border>
-
-                <!-- ===== HUD: canvas zoom controls ===== -->
-                <Grid x:Name="ZoomHudOverlay"
-                      Grid.Row="1"
-                      HorizontalAlignment="Center"
-                      VerticalAlignment="Top"
-                      Margin="0,24,0,0"
-                      MaxWidth="164"
-                      MaxHeight="30"
-                      Panel.ZIndex="1000"
-                      IsHitTestVisible="True"
-                      Visibility="{Binding IsImageLoaded, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Converter={StaticResource BoolToVisibility}}">
-                    <Border x:Name="ZoomHUD"
-                            Background="{StaticResource CanvasOverlayPanelBrush}"
-                            BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="3"
-                            MaxWidth="164"
-                            MaxHeight="30"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Top"
-                            Cursor="Arrow"
-                            PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
-                            PreviewMouseMove="CanvasHud_PreviewMouseMove"
-                            PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
-                            LostMouseCapture="CanvasHud_LostMouseCapture">
-                        <Border.Effect>
-                            <DropShadowEffect Color="#66000000"
-                                              BlurRadius="10"
-                                              ShadowDepth="0"/>
-                        </Border.Effect>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Grid Width="6"
-                                  Height="20"
-                                  Margin="0,0,4,0"
-                                  Background="Transparent"
-                                  Cursor="SizeAll"
-                                  ToolTip="Move zoom controls">
-                                <StackPanel HorizontalAlignment="Center"
-                                            VerticalAlignment="Center">
-                                    <Ellipse Width="2"
-                                             Height="2"
-                                             Margin="0,0,0,2"
-                                             Fill="#99000000"/>
-                                    <Ellipse Width="2"
-                                             Height="2"
-                                             Margin="0,0,0,2"
-                                             Fill="#99000000"/>
-                                    <Ellipse Width="2"
-                                             Height="2"
-                                             Fill="#99000000"/>
-                                </StackPanel>
-                            </Grid>
-                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
-                                       Width="20"
-                                       Height="20"
-                                       Margin="0,0,2,0"
-                                       ToolTip="Zoom out"
-                                       Click="CanvasZoomOut_Click">
-                                <TextBlock Text="-"
-                                           FontSize="13"
-                                           FontWeight="Black"
-                                           Foreground="Black"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
-                            </ui:Button>
-                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
-                                       Width="20"
-                                       Height="20"
-                                       Margin="0,0,2,0"
-                                       ToolTip="Zoom in"
-                                       Click="CanvasZoomIn_Click">
-                                <TextBlock Text="+"
-                                           FontSize="12"
-                                           FontWeight="Black"
-                                           Foreground="Black"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
-                            </ui:Button>
-                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
-                                       Width="20"
-                                       Height="20"
-                                       Margin="0,0,2,0"
-                                       ToolTip="Move view left"
-                                       Click="CanvasPanLeft_Click">
-                                <TextBlock Text="&lt;"
-                                           FontSize="12"
-                                           FontWeight="Black"
-                                           Foreground="Black"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
-                            </ui:Button>
-                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
-                                       Width="20"
-                                       Height="20"
-                                       Margin="0,0,2,0"
-                                       ToolTip="Move view right"
-                                       Click="CanvasPanRight_Click">
-                                <TextBlock Text="&gt;"
-                                           FontSize="12"
-                                           FontWeight="Black"
-                                           Foreground="Black"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
-                            </ui:Button>
-                            <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
-                                       Width="28"
-                                       Height="20"
-                                       Margin="0"
-                                       ToolTip="Fit in canvas"
-                                       Click="CanvasFit_Click">
-                                <TextBlock Text="Fit"
-                                           FontSize="8"
-                                           FontWeight="Black"
-                                           Foreground="Black"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
-                            </ui:Button>
-                            <TextBlock x:Name="ZoomLevelText"
-                                       Text="100%"
-                                       Margin="4,0,1,0"
-                                       VerticalAlignment="Center"
-                                       Foreground="Black"
-                                       FontFamily="Segoe UI"
-                                       FontSize="8"
-                                       FontWeight="SemiBold"/>
+                <Grid x:Name="RoiHudOverlay" Grid.Row="1" VerticalAlignment="Top" HorizontalAlignment="Left"
+                      Margin="10,18,0,0" Panel.ZIndex="940" Visibility="Collapsed">
+                    <Border x:Name="RoiHudPanel" Style="{StaticResource CanvasToolPanel}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                <TextBlock Style="{StaticResource CanvasGrip}"/>
+                                <ToggleButton x:Name="RoiLayersToggle" Style="{StaticResource CanvasToolToggle}" Content="Capas" Tag="M1,8 C4,2 12,2 15,8 C12,14 4,14 1,8 Z M10,8 A2,2 0 1 1 6,8 A2,2 0 1 1 10,8"
+                                              AutomationProperties.Name="Visibilidad de objetos" ToolTip="Mostrar u ocultar los másteres y las ROI"
+                                              Checked="CanvasTool_Checked"/>
+                            </StackPanel>
+                            <ScrollViewer MaxHeight="184" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          Focusable="False" Margin="1,3,1,1"
+                                          Visibility="{Binding IsChecked, ElementName=RoiLayersToggle, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel x:Name="RoiHudStack" Width="155"/>
+                            </ScrollViewer>
                         </StackPanel>
                     </Border>
                 </Grid>
 
-                <!-- ===== HUD: bottom-right Heatmap controls ===== -->
-                <Grid x:Name="HudOverlay"
-                      Grid.Row="1"
-                      Panel.ZIndex="1000"
-                      IsHitTestVisible="True"
-                      Visibility="{Binding IsImageLoaded, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Converter={StaticResource BoolToVisibility}}">
-                    <Border x:Name="HeatmapHUD"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Bottom"
-                            Margin="0,0,11,19"
-                            Background="{StaticResource CanvasOverlayPanelBrush}"
-                            BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="6"
-                            Cursor="Arrow"
-                            IsHitTestVisible="True"
-                            PreviewMouseLeftButtonDown="CanvasHud_PreviewMouseLeftButtonDown"
-                            PreviewMouseMove="CanvasHud_PreviewMouseMove"
-                            PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
-                            LostMouseCapture="CanvasHud_LostMouseCapture">
+                <Border x:Name="LayoutNameHud" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                        Margin="10,0,0,10" Padding="7,4" Panel.ZIndex="950" Cursor="SizeAll" MaxWidth="220">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource CanvasToolPanel}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Visibility, ElementName=DashboardEmptyViewer}" Value="Visible">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <DockPanel>
+                            <Path DockPanel.Dock="Left" Data="M2,2 L9,2 13,6 13,15 2,15 Z M9,2 L9,6 13,6 M5,9 L10,9 M5,12 L10,12"
+                                  Stroke="{DynamicResource CanvasOverlayInkBrush}" StrokeThickness="1.4" StrokeLineJoin="Round"
+                                  Stretch="Uniform" Width="12" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding LayoutNameDisplay}" ToolTip="{Binding LayoutNameDisplay}" MaxWidth="150"
+                                       FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0"
+                                    Visibility="{Binding IsRoiEditModeActive, ElementName=RootWindow, Converter={StaticResource BoolToVisibility}}">
+                            <Border Width="4" Height="13" CornerRadius="2" Margin="0,0,6,0" Background="#F4B833" VerticalAlignment="Center"/>
+                            <TextBlock Text="Edición de ROI" Foreground="{DynamicResource CanvasOverlayInkBrush}" FontSize="12" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Grid x:Name="ZoomHudOverlay" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top"
+                      Margin="0,18,0,0" Panel.ZIndex="950"
+                      Visibility="{Binding IsImageLoaded, ElementName=RootWindow, Converter={StaticResource BoolToVisibility}}">
+                    <Border x:Name="ZoomHUD" Style="{StaticResource CanvasToolPanel}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock x:Name="HeatmapScaleLabel"
-                                       Text="Heatmap Scale: 1.00"
-                                       Foreground="Black"
-                                       FontFamily="Segoe UI"
-                                       FontWeight="SemiBold"
-                                       FontSize="10"
-                                       Margin="0,0,5,0"/>
-                            <Slider x:Name="HeatmapScaleSlider"
-                                    Style="{StaticResource CanvasOverlaySliderStyle}"
-                                    Width="107"
-                                    Minimum="0.10"
-                                    Maximum="2.00"
-                                    Value="1.00"
-                                    Margin="0,0,8,0"/>
-                            <TextBlock x:Name="HeatmapOpacityLabel"
-                                       Text="Opacity"
-                                       Foreground="Black"
-                                       FontFamily="Segoe UI"
-                                       FontWeight="SemiBold"
-                                       FontSize="10"
-                                       Margin="0,0,5,0"/>
-                            <Slider x:Name="HeatmapOpacitySlider"
-                                    Style="{StaticResource CanvasOverlaySliderStyle}"
-                                    Width="93"
-                                    Minimum="0"
-                                    Maximum="1"
-                                    TickFrequency="0.05"
-                                    IsSnapToTickEnabled="True"
-                                    Value="{Binding HeatmapOverlayOpacity, ElementName=RootWindow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Style="{StaticResource CanvasGrip}"/>
+                            <ui:Button Content="−" ToolTip="Alejar" AutomationProperties.Name="Alejar"
+                                       Style="{StaticResource CanvasOverlayIconButtonStyle}" Click="CanvasZoomOut_Click"
+                                       Width="23" Height="24" MinWidth="0" MinHeight="0" FontSize="16" Margin="0,0,2,0"/>
+                            <ui:Button Content="+" ToolTip="Acercar" AutomationProperties.Name="Acercar"
+                                       Style="{StaticResource CanvasOverlayIconButtonStyle}" Click="CanvasZoomIn_Click"
+                                       Width="23" Height="24" MinWidth="0" MinHeight="0" FontSize="16" Margin="0,0,2,0"/>
+                            <ui:Button Content="‹" ToolTip="Desplazar a la izquierda" AutomationProperties.Name="Desplazar a la izquierda"
+                                       Style="{StaticResource CanvasOverlayIconButtonStyle}" Click="CanvasPanLeft_Click"
+                                       Width="23" Height="24" MinWidth="0" MinHeight="0" FontSize="16" Margin="0,0,2,0"/>
+                            <ui:Button Content="›" ToolTip="Desplazar a la derecha" AutomationProperties.Name="Desplazar a la derecha"
+                                       Style="{StaticResource CanvasOverlayIconButtonStyle}" Click="CanvasPanRight_Click"
+                                       Width="23" Height="24" MinWidth="0" MinHeight="0" FontSize="16" Margin="0,0,2,0"/>
+                            <ui:Button Content="Ajustar" ToolTip="Ajustar imagen al visor" AutomationProperties.Name="Ajustar imagen al visor"
+                                       Style="{StaticResource CanvasOverlayIconButtonStyle}" Click="CanvasFit_Click"
+                                       Width="44" Height="24" MinWidth="0" MinHeight="0" FontSize="11" Margin="0,0,2,0"/>
+                            <TextBlock x:Name="ZoomLevelText" Text="100%" Margin="3,0" VerticalAlignment="Center" FontSize="11"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Grid x:Name="HudOverlay" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                      Margin="0,0,10,10" Panel.ZIndex="960"
+                      Visibility="{Binding IsImageLoaded, ElementName=RootWindow, Converter={StaticResource BoolToVisibility}}">
+                    <Border x:Name="HeatmapHUD" Style="{StaticResource CanvasToolPanel}">
+                        <StackPanel>
+                            <Grid Margin="5,4,5,4"
+                                  Visibility="{Binding IsChecked, ElementName=HeatmapToolsToggle, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="85"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="27"/><RowDefinition Height="27"/></Grid.RowDefinitions>
+                                <TextBlock x:Name="HeatmapScaleLabel" Text="Escala 1,00" VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0"/>
+                                <Slider x:Name="HeatmapScaleSlider" Grid.Column="1" Style="{StaticResource CanvasOverlaySliderStyle}"
+                                        AutomationProperties.Name="Escala del mapa de calor" Minimum="0.10" Maximum="2.00" Value="1.00"/>
+                                <TextBlock x:Name="HeatmapOpacityLabel" Grid.Row="1" Text="Opacidad" VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0"/>
+                                <Slider x:Name="HeatmapOpacitySlider" Grid.Row="1" Grid.Column="1" Style="{StaticResource CanvasOverlaySliderStyle}"
+                                        AutomationProperties.Name="Opacidad del mapa de calor" Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                        Value="{Binding HeatmapOverlayOpacity, ElementName=RootWindow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <TextBlock Style="{StaticResource CanvasGrip}"/>
+                                <ToggleButton x:Name="HeatmapToolsToggle" Style="{StaticResource CanvasToolToggle}" Content="Mapa" Tag="M1,12 C3,7 1,3 7,2 C12,1 9,7 15,6 M4,14 C6,10 4,6 8,5 C10,5 10,11 15,9 M8,14 C9,12 10,11 12,12"
+                                              AutomationProperties.Name="Ajustes del mapa de calor" ToolTip="Escala y opacidad del mapa de calor" Checked="CanvasTool_Checked"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -3649,7 +3472,10 @@
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ImageThumbnails.Count, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="0">
+                                            <DataTrigger Binding="{Binding Visibility, ElementName=DashboardHeader}" Value="Visible">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Muted}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ImageThumbnails.Count, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="0">
                                                 <Setter Property="Visibility" Value="Visible"/>
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -3657,7 +3483,7 @@
                                 </TextBlock.Style>
                             </TextBlock>
 
-                            <Border Background="#E6FFFFFF"
+                            <Border Background="{DynamicResource Inspection.Brush.LoadingSurface}"
                                     Panel.ZIndex="20"
                                     CornerRadius="6">
                                 <Border.Style>
@@ -3676,7 +3502,7 @@
                                                  IsIndeterminate="True"/>
                                     <TextBlock Margin="0,8,0,0"
                                                Text="Loading Pictures"
-                                               Foreground="Black"
+                                               Foreground="{DynamicResource Inspection.Brush.HudText}"
                                                FontWeight="SemiBold"
                                                TextAlignment="Center"/>
                                 </StackPanel>
@@ -3701,22 +3527,36 @@
                              Margin="6,0,0,0"
                              VerticalAlignment="Center"
                              Stroke="{DynamicResource UI.Brush.ControlBorder}"
-                             StrokeThickness="1"
-                             Fill="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost, Converter={StaticResource BoolToBrush}}" />
+                             StrokeThickness="1">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{DynamicResource Inspection.Brush.Offline}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource Inspection.Brush.Connected}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost}" Value="{x:Null}">
+                                        <Setter Property="Fill" Value="{DynamicResource Inspection.Brush.Unknown}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
                     <TextBlock Margin="6,0,0,0"
                                VerticalAlignment="Center"
-                               FontWeight="SemiBold"
-                               Foreground="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost, Converter={StaticResource BoolToBrush}}">
+                               FontWeight="SemiBold">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Text" Value="offline" />
+                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.Offline}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost}" Value="True">
                                         <Setter Property="Text" Value="online" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.Connected}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost}" Value="{x:Null}">
                                         <Setter Property="Text" Value="--" />
-                                        <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.Unknown}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>

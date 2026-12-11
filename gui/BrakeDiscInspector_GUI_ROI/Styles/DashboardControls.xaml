@@ -1,0 +1,264 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <Style x:Key="Dashboard.PageTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Header}" />
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Ink}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="Dashboard.Caption" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Muted}" />
+    </Style>
+    <Style x:Key="Dashboard.Card" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Panel}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Dashboard.Brush.Stroke}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="14,12" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <Style x:Key="Dashboard.NavSection" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.RailMuted}" />
+        <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Margin" Value="12,14,8,5" />
+    </Style>
+    <Style x:Key="Dashboard.NavLabel" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontFamily" Value="{DynamicResource UI.FontFamily.Body}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="Dashboard.NavButton" TargetType="ToggleButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.RailInk}" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="9,6,6,6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid SnapsToDevicePixels="True">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="6" />
+                        <Border x:Name="SelectedEdge" Width="3" Margin="0,6" HorizontalAlignment="Left"
+                                Background="{DynamicResource Dashboard.Brush.RailSelectedInk}" CornerRadius="2" Visibility="Hidden" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <Border x:Name="FocusRing" IsHitTestVisible="False" BorderThickness="2" CornerRadius="6"
+                                BorderBrush="{DynamicResource Dashboard.Brush.RailSelectedInk}" Visibility="Hidden" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Dashboard.Brush.RailHover}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Dashboard.Brush.RailSelected}" />
+                            <Setter TargetName="SelectedEdge" Property="Visibility" Value="Visible" />
+                            <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.RailSelectedInk}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.RailMuted}" />
+                            <Setter Property="Opacity" Value="0.76" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Dashboard.ToolbarButton" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Panel}" />
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Ink}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Dashboard.Brush.Stroke}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid SnapsToDevicePixels="True">
+                        <Border CornerRadius="6" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <Border x:Name="FocusRing" IsHitTestVisible="False" BorderThickness="2" CornerRadius="6"
+                                BorderBrush="{DynamicResource Dashboard.Brush.Focus}" Visibility="Hidden" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Hover}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Dashboard.Brush.Accent}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.AccentSoft}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Subtle}" />
+                <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Disabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Dashboard.Brush.Stroke}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Dashboard.PrimaryButton" TargetType="Button" BasedOn="{StaticResource Dashboard.ToolbarButton}">
+        <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.OnAccent}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Dashboard.Brush.Accent}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.AccentHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.AccentHover}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Subtle}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="GroupBox">
+        <Setter Property="Margin" Value="0,0,0,10" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Panel}" />
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Ink}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Dashboard.Brush.Stroke}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GroupBox">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" SnapsToDevicePixels="True">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top" Padding="12,8" Background="{DynamicResource Dashboard.Brush.Subtle}"
+                                    CornerRadius="8,8,0,0" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,1">
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" TextElement.FontWeight="SemiBold"
+                                                  TextElement.Foreground="{DynamicResource Dashboard.Brush.Ink}" />
+                            </Border>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" />
+                        </DockPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Muted}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Grid SnapsToDevicePixels="True">
+                        <Border x:Name="TabFace" Background="{TemplateBinding Background}" CornerRadius="5" />
+                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                          Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <Border x:Name="TabEdge" CornerRadius="1" Height="2" VerticalAlignment="Bottom" Margin="7,0"
+                                Background="{DynamicResource Dashboard.Brush.Accent}" Visibility="Hidden" />
+                        <Border x:Name="TabFocus" IsHitTestVisible="False" BorderThickness="2" CornerRadius="5"
+                                BorderBrush="{DynamicResource Dashboard.Brush.Focus}" Visibility="Hidden" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="TabFace" Property="Background" Value="{DynamicResource Dashboard.Brush.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Accent}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter TargetName="TabFace" Property="Background" Value="{DynamicResource Dashboard.Brush.AccentSoft}" />
+                            <Setter TargetName="TabEdge" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="TabFocus" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <DataTemplate x:Key="Inspection.BatchCell">
+        <TextBlock x:Name="Result" Text="—" TextAlignment="Center" VerticalAlignment="Center"
+                   FontWeight="SemiBold" Foreground="{DynamicResource Dashboard.Brush.Muted}" />
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding}" Value="Ok">
+                <Setter TargetName="Result" Property="Text" Value="OK" />
+                <Setter TargetName="Result" Property="Foreground" Value="{DynamicResource Dashboard.Brush.Good}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding}" Value="Nok">
+                <Setter TargetName="Result" Property="Text" Value="NG" />
+                <Setter TargetName="Result" Property="Foreground" Value="{DynamicResource Dashboard.Brush.Bad}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding}" Value="AnchorFail">
+                <Setter TargetName="Result" Property="Text" Value="Anclaje" />
+                <Setter TargetName="Result" Property="ToolTip" Value="Fallo de anclaje del máster" />
+                <Setter TargetName="Result" Property="Foreground" Value="{DynamicResource Dashboard.Brush.Bad}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding}" Value="Skipped">
+                <Setter TargetName="Result" Property="Text" Value="Omitida" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <Style TargetType="ToolTip">
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Ink}" />
+        <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Panel}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Dashboard.Brush.Stroke}" />
+        <Setter Property="Padding" Value="9,5" />
+    </Style>
+    <Style TargetType="ContextMenu">
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Ink}" />
+        <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.Panel}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Dashboard.Brush.Stroke}" />
+    </Style>
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Ink}" />
+        <Setter Property="Padding" Value="8,4" />
+        <Style.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Dashboard.Brush.AccentSoft}" />
+                <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Ink}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Disabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <sys:String x:Key="OpenImageFolder">Abrir carpeta</sys:String>
+    <sys:String x:Key="OpenImageFolderTooltip">Abrir una carpeta de fotos (Ctrl+O)</sys:String>
+    <sys:String x:Key="ImageFolderEmpty">Abre una carpeta para ver las fotos</sys:String>
+    <sys:String x:Key="Dashboard.EmptyImageFolder">Ninguna carpeta seleccionada</sys:String>
+</ResourceDictionary>

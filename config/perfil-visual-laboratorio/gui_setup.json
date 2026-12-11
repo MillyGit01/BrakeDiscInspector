@@ -1,0 +1,20 @@
+{
+  "Theme": "Dark",
+  "FontFamilies": {
+    "UI.FontFamily.Body": "Segoe UI",
+    "UI.FontFamily.Header": "Segoe UI"
+  },
+  "FontSizes": {
+    "UI.FontSize.WindowTitle": 20,
+    "UI.FontSize.SectionTitle": 16,
+    "UI.FontSize.GroupHeader": 16,
+    "UI.FontSize.ControlLabel": 13,
+    "UI.FontSize.ControlText": 13,
+    "UI.FontSize.ButtonText": 13,
+    "UI.FontSize.CheckBox": 13,
+    "UI.FontSize.DiskStatusDetails": 11
+  },
+  "CustomColorsEnabled": false,
+  "Brushes": null,
+  "Accent": null
+}

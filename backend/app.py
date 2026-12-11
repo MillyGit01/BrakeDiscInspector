@@ -134,6 +134,10 @@ async def _lifespan(_app: FastAPI):
         env_LOCALAPPDATA=os.getenv("LOCALAPPDATA"),
         is_wsl=is_wsl(),
     )
+    if _GPU_NAME and not _USE_AMP:
+        # Initialise kernels for a pair of ROIs without consulting production images.
+        warm = np.zeros((_FEATURE_INPUT_SIZE, _FEATURE_INPUT_SIZE, 3), dtype=np.uint8)
+        _extractor.extract_batch([warm, warm])
     yield
 
 
@@ -631,11 +635,15 @@ log.info(
     _FEATURE_PATCH_SIZE,
 )
 
+_GPU_NAME = torch.cuda.get_device_name() if _FEATURE_DEVICE == "cuda" else ""
+# The T600 runs this DINOv2 workload faster with its native FP32 CUDA cores.
+_USE_AMP = bool(_GPU_NAME) and "T600" not in _GPU_NAME.upper().split()
+
 _extractor = DinoV2Features(
     model_name=_FEATURE_MODEL_NAME,
     pretrained=_FEATURE_PRETRAINED,
     device=_FEATURE_DEVICE,
-    half=torch.cuda.is_available(),
+    half=_USE_AMP,
     input_size=_FEATURE_INPUT_SIZE,
     patch_size=_FEATURE_PATCH_SIZE,
 )
@@ -673,6 +681,51 @@ _CALIB_CACHE: OrderedDict[str, _CalibCacheEntry] = OrderedDict()
 _FAISS_GPU_RESOURCES: dict[int, Any] = {}
 
 
+@dataclass
+class _ResidentRoi:
+    probe: dict[str, Any]
+    memory: tuple
+    calib: dict[str, Any]
+    paths: tuple[Path, ...]
+    stamps: tuple
+
+
+_RESIDENT: OrderedDict[str, _ResidentRoi] = OrderedDict()
+
+
+def _artifact_stamps(paths):
+    try:
+        stats = [p.stat() for p in paths]
+        return tuple((s.st_ino, s.st_size, s.st_mtime_ns) for s in stats)
+    except OSError:
+        return None
+
+
+def _inspection_artifacts(role_id, roi_id, recipe_id, model_key):
+    key = _cache_key(recipe_id, model_key, role_id, roi_id)
+    with _CACHE_LOCK:
+        entry = _RESIDENT.get(key)
+        if entry and _artifact_stamps(entry.paths) == entry.stamps:
+            _RESIDENT.move_to_end(key)
+            return entry.probe, entry.memory, entry.calib
+        if entry:
+            _RESIDENT.pop(key, None)
+            _MEM_CACHE.pop(key, None)
+            _CALIB_CACHE.pop(key, None)
+        probe = probe_artifacts(role_id, roi_id, recipe_id, model_key)
+        paths = tuple(Path(probe[f"expected_{kind}_path"]) for kind in ("memory", "index", "calib"))
+        stamps = _artifact_stamps(paths)
+        memory = _get_patchcore_memory_cached(role_id, roi_id, recipe_id=recipe_id, model_key=model_key)
+        calib = _get_calib_cached(role_id, roi_id, recipe_id=recipe_id, model_key=model_key)
+        # Legacy fallback paths must still be resolved if canonical files appear.
+        if (stamps and memory and calib and stamps == _artifact_stamps(paths)
+                and all(str(p) == probe[f"resolved_{kind}_path"]
+                        for p, kind in zip(paths, ("memory", "index", "calib"), strict=True))):
+            _RESIDENT[key] = _ResidentRoi(probe, memory, calib, paths, stamps)
+            _evict_lru(_RESIDENT)
+        return probe, memory, calib
+
+
 def _get_faiss_gpu_resources(device_id: int):
     import faiss  # type: ignore
 
@@ -698,12 +751,14 @@ def _evict_lru(cache: OrderedDict[str, Any]):
 def _invalidate_memory_cache(recipe_id: str, model_key: str, role_id: str, roi_id: str):
     key = _cache_key(recipe_id, model_key, role_id, roi_id)
     with _CACHE_LOCK:
+        _RESIDENT.pop(key, None)
         _MEM_CACHE.pop(key, None)
 
 
 def _invalidate_calib_cache(recipe_id: str, model_key: str, role_id: str, roi_id: str):
     key = _cache_key(recipe_id, model_key, role_id, roi_id)
     with _CACHE_LOCK:
+        _RESIDENT.pop(key, None)
         _CALIB_CACHE.pop(key, None)
 
 
@@ -1071,7 +1126,9 @@ def health(request: Request):
     resp = {
         "status": status,
         "device": "cuda" if cuda_available else "cpu",
-        "model": "vit_small_patch14_dinov2.lvd142m",
+        "model": _FEATURE_MODEL_NAME,
+        "gpu_name": _GPU_NAME,
+        "precision": "amp_fp16" if getattr(_extractor, "use_amp", False) else "fp32",
         "version": "0.1.0",
         "request_id": request_id,
         "recipe_id": recipe_id,
@@ -1481,8 +1538,7 @@ def _prepare_infer(
 ) -> _PreparedInfer | JSONResponse:
     started = time.perf_counter()
     img, image_len = _read_image_file_with_len(image)
-    probe = probe_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
-    calib = _get_calib_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
+    probe, cached, calib = _inspection_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
     thr = calib.get("threshold") if calib else None
     faiss_available = has_faiss()
     has_fit_ok = bool(probe["memory_exists"] and (probe["index_exists"] or not faiss_available))
@@ -1509,7 +1565,6 @@ def _prepare_infer(
     )
 
     # 2) Cargar memoria/coreset (cacheado por worker)
-    cached = _get_patchcore_memory_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
     if cached is None or not has_fit_ok:
         expected_path = Path(probe["expected_memory_path"])
         expected_dir = expected_path.parent
@@ -1561,7 +1616,6 @@ def _prepare_infer(
     mem, token_hw_mem, metadata = cached
 
     # 3) CalibraciÃ³n (obligatoria, tambiÃ©n cacheada)
-    calib = calib or _get_calib_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
     thr = calib.get("threshold") if calib else None
     area_mm2_thr = calib.get("area_mm2_thr", SETTINGS.get("inference", {}).get("area_mm2_thr", 1.0)) if calib else SETTINGS.get("inference", {}).get("area_mm2_thr", 1.0)
     p_score = calib.get("score_percentile", SETTINGS.get("inference", {}).get("score_percentile", 99)) if calib else SETTINGS.get("inference", {}).get("score_percentile", 99)
@@ -2333,6 +2387,7 @@ def state(
     roi_id: str,
     recipe_id: str | None = None,
     model_key: str | None = None,
+    ready_only: bool = False,
 ):
     """Lightweight readiness/status endpoint used by the GUI (optional)."""
     request_id, recipe_resolved = _resolve_request_context(request, recipe_id)
@@ -2353,6 +2408,11 @@ def state(
         recipe_id=recipe_resolved,
         model_key=model_key_effective,
     )
+    if ready_only:
+        _, memory, calib = _inspection_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
+        return {"status": "ok", "memory_fitted": memory is not None, "calib_present": calib is not None,
+                "request_id": request_id, "recipe_id": recipe_resolved, "role_id": role_id,
+                "roi_id": roi_id, "model_key": model_key_effective}
     probe = probe_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
     faiss_available = has_faiss()
     has_fit_ok = bool(probe["memory_exists"] and (probe["index_exists"] or not faiss_available))

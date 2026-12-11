@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using BrakeDiscInspector_GUI_ROI;
 using BrakeDiscInspector_GUI_ROI.Comms;
 
 public sealed class CommsViewModelTests
@@ -28,6 +31,80 @@ public sealed class CommsViewModelTests
 
         Assert.Empty(plcClient.WriteHistory);
         Assert.Equal("PLC is disconnected", vm.CycleStatus);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public async Task StartInspection_InspectsBothCameraFramesInOrderAndPublishesAggregate(
+        bool firstOk, bool secondOk, bool expectedOk)
+    {
+        var plcConfig = new PlcConfig("localhost", 0, 1);
+        var plc = new SimulatedPlcClient(plcConfig);
+        var frames = new ConcurrentQueue<(string Path, bool Busy, bool Complete)>();
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var vm = new CommsViewModel(
+            plcConfig, "Emulating", (_, _) => plc,
+            new CameraConfig(CameraProviders.Folder, "", ""), config => new FrameCameraClient(config),
+            saveSettingsAsync: null,
+            inspectImageAsync: async (path, ct) =>
+            {
+                var signals = await plc.ReadAsync(ct);
+                frames.Enqueue((path, signals[PlcSignalId.Busy], signals[PlcSignalId.InspectionComplete]));
+                return path == "front.png" ? firstOk : secondOk;
+            },
+            pollIntervalMs: 50, requirePartPresent: true, autoConnectOnStartup: false, autoRunInspection: true);
+
+        await vm.ConnectAsync();
+        vm.SetLayoutContext("inspection", new ObservableCollection<LayoutCameraConfig>
+        {
+            new() { Alias = "front", Provider = CameraProviders.Folder, Enabled = true },
+            new() { Alias = "back", Provider = CameraProviders.Folder, Enabled = true }
+        }, recipeNumber: 1, lightingNumber: 1, availableRecipeNumbers: new[] { 1 });
+        // Reverse collection order after layout indexing: the PLC cycle still uses the assigned camera indices.
+        vm.LayoutCameras.Move(1, 0);
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.CycleStatus) && vm.CycleStatus.StartsWith("Cycle finished:"))
+                finished.TrySetResult();
+        };
+        await plc.SetInputAsync(PlcSignalId.StartInspection, true);
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(new[] { ("front.png", true, false), ("back.png", true, false) }, frames.ToArray());
+        var finalSignals = await plc.ReadAsync();
+        Assert.False(finalSignals[PlcSignalId.Busy]);
+        Assert.False(finalSignals[PlcSignalId.Error]);
+        Assert.True(finalSignals[PlcSignalId.InspectionComplete]);
+        Assert.Equal(expectedOk, finalSignals[PlcSignalId.ResultOk]);
+        Assert.Equal(!expectedOk, finalSignals[PlcSignalId.ResultNg]);
+        Assert.Equal(expectedOk ? "Cycle finished: OK" : "Cycle finished: NG", vm.CycleStatus);
+    }
+
+    private sealed class FrameCameraClient(CameraConfig config) : ICameraClient
+    {
+        public CameraConfig Config => config;
+        public bool IsConnected => true;
+        public Task ConnectAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task<CameraFrame> AcquireAsync(CancellationToken ct = default)
+            => Task.FromResult(new CameraFrame(config.Alias + ".png", DateTimeOffset.UtcNow, config.Provider));
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public void Mono8CaptureOwnsPixelsAndHonorsRowPaddingAfterSdkRelease()
+    {
+        byte[] sdk = { 1, 2, 255, 255, 3, 4, 255, 255 };
+        var pixels = FlirBlackflyCameraClient.CopyMono8Frame(new { Width = 2, Height = 2, Stride = 4, ManagedData = sdk });
+        Assert.NotNull(pixels);
+        Assert.True(pixels.IsFrozen);
+        Array.Clear(sdk);
+        var actual = new byte[4];
+        pixels.CopyPixels(actual, 2, 0);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, actual);
+        Assert.Null(FlirBlackflyCameraClient.CopyMono8Frame(new { Width = 4, Height = 4, Stride = 4, ManagedData = sdk }));
     }
 
     [Fact]

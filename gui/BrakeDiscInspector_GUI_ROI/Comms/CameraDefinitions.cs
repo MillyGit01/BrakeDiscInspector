@@ -71,16 +71,19 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
     public sealed class CameraFrame
     {
-        public CameraFrame(string filePath, DateTimeOffset acquiredAt, string provider)
+        public CameraFrame(string filePath, DateTimeOffset acquiredAt, string provider, System.Windows.Media.Imaging.BitmapSource? pixels = null)
         {
             FilePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
             AcquiredAt = acquiredAt;
+            Pixels = pixels;
             Provider = provider ?? string.Empty;
         }
 
         public string FilePath { get; }
 
         public DateTimeOffset AcquiredAt { get; }
+
+        public System.Windows.Media.Imaging.BitmapSource? Pixels { get; }
 
         public string Provider { get; }
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using OpenCvSharp;
 
 namespace BrakeDiscInspector_GUI_ROI
@@ -225,8 +226,22 @@ namespace BrakeDiscInspector_GUI_ROI
 
             try
             {
-                foreach (var variant in activeVariants.Variants)
+                var variants = activeVariants.Variants;
+                var scores = new (double Value, Point Location)[variants.Count];
+                Parallel.For(0, variants.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, index =>
                 {
+                    var template = variants[index].Image;
+                    if (template.Width > imageGray.Width || template.Height > imageGray.Height) return;
+                    using var response = new Mat();
+                    Cv2.MatchTemplate(imageGray, template, response, TemplateMatchModes.CCoeffNormed);
+                    Cv2.MinMaxLoc(response, out _, out double peak, out _, out Point location);
+                    scores[index] = (peak, location);
+                });
+
+                // Reduce in recipe order so ties use the same angle and scale as the serial search.
+                for (int index = 0; index < variants.Count; index++)
+                {
+                    var variant = variants[index];
                     var rotated = variant.Image;
                     if (rotated.Width > imageGray.Width || rotated.Height > imageGray.Height)
                     {
@@ -234,9 +249,7 @@ namespace BrakeDiscInspector_GUI_ROI
                         continue;
                     }
 
-                    using var response = new Mat();
-                    Cv2.MatchTemplate(imageGray, rotated, response, TemplateMatchModes.CCoeffNormed);
-                    Cv2.MinMaxLoc(response, out _, out double maxVal, out _, out Point maxLoc);
+                    var (maxVal, maxLoc) = scores[index];
                     candidates.Add((maxVal, maxLoc, variant.Scale, variant.AngleDeg, rotated.Width, rotated.Height));
 
                     if (maxVal > best)

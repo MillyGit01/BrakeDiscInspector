@@ -763,7 +763,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         {
             try
             {
-                var query = $"state?role_id={Uri.EscapeDataString(roleId)}&roi_id={Uri.EscapeDataString(roiId)}";
+                var query = $"state?ready_only=true&role_id={Uri.EscapeDataString(roleId)}&roi_id={Uri.EscapeDataString(roiId)}";
                 if (!string.IsNullOrWhiteSpace(modelKey))
                 {
                     query += $"&model_key={Uri.EscapeDataString(modelKey)}";

@@ -98,10 +98,6 @@ namespace BrakeDiscInspector_GUI_ROI
             // necesitamos girar la IMAGEN en sentido contrario (antihorario) con +angleDeg.
             var pivot = new Point2f((float)info.PivotX, (float)info.PivotY);
             using var rotMat = Cv2.GetRotationMatrix2D(pivot, angleDeg, 1.0);
-            using var rotated = new Mat();
-            Scalar border = source.Channels() == 4 ? new Scalar(0, 0, 0, 0) : Scalar.All(0);
-            Cv2.WarpAffine(source, rotated, rotMat, new Size(source.Width, source.Height),
-                InterpolationFlags.Linear, BorderTypes.Constant, border);
 
             // 2) Centro del ROI transformado a la imagen girada
             static Point2f Apply(Mat m, double x, double y)
@@ -121,16 +117,68 @@ namespace BrakeDiscInspector_GUI_ROI
             int h = roiH;
 
             // 4) Ajuste a límites de imagen
-            if (rotated.Width <= 0 || rotated.Height <= 0) return false;
-            x = Math.Clamp(x, 0, rotated.Width - 1);
-            y = Math.Clamp(y, 0, rotated.Height - 1);
-            w = Math.Clamp(w, 1, rotated.Width - x);
-            h = Math.Clamp(h, 1, rotated.Height - y);
+            x = Math.Clamp(x, 0, source.Width - 1);
+            y = Math.Clamp(y, 0, source.Height - 1);
+            w = Math.Clamp(w, 1, source.Width - x);
+            h = Math.Clamp(h, 1, source.Height - y);
             if (w <= 0 || h <= 0) return false;
 
             cropRect = new Rect(x, y, w, h);
-            crop = new Mat(rotated, cropRect).Clone();
+            if (angleDeg == 0)
+            {
+                using var view = new Mat(source, cropRect);
+                view.CopyTo(crop);
+            }
+            else if (source.Width >= short.MaxValue || source.Height >= short.MaxValue ||
+                     (long)w * h > 1_000_000)
+            {
+                using var rotated = new Mat();
+                Cv2.WarpAffine(source, rotated, rotMat, source.Size(), InterpolationFlags.Linear, BorderTypes.Constant);
+                using var view = new Mat(rotated, cropRect);
+                view.CopyTo(crop);
+            }
+            else
+            {
+                WarpCrop(source, rotMat, cropRect, crop);
+            }
             return true;
+        }
+
+        private static void WarpCrop(Mat source, Mat rotation, Rect rect, Mat crop)
+        {
+            // Match WarpAffine's fixed-point rounding in original image coordinates.
+            // Translating the matrix before rounding changes some bilinear samples.
+            using var inverse = new Mat();
+            Cv2.InvertAffineTransform(rotation, inverse);
+            double a = inverse.At<double>(0, 0), b = inverse.At<double>(0, 1), c = inverse.At<double>(0, 2);
+            double d = inverse.At<double>(1, 0), e = inverse.At<double>(1, 1), f = inverse.At<double>(1, 2);
+            const int scale = 1024, interpolationBits = 5, fractionalMask = 31;
+            var dx = new int[rect.Width];
+            var dy = new int[rect.Width];
+            for (int col = 0; col < rect.Width; col++)
+            {
+                dx[col] = (int)Math.Round(a * (rect.X + col) * scale);
+                dy[col] = (int)Math.Round(d * (rect.X + col) * scale);
+            }
+            var coordinates = new short[2 * rect.Width * rect.Height];
+            var fractions = new ushort[rect.Width * rect.Height];
+            for (int row = 0; row < rect.Height; row++)
+            {
+                int sx = (int)Math.Round((b * (rect.Y + row) + c) * scale) + 16;
+                int sy = (int)Math.Round((e * (rect.Y + row) + f) * scale) + 16;
+                for (int col = 0; col < rect.Width; col++)
+                {
+                    int x = (sx + dx[col]) >> interpolationBits;
+                    int y = (sy + dy[col]) >> interpolationBits;
+                    int i = row * rect.Width + col;
+                    coordinates[2 * i] = (short)Math.Clamp(x >> interpolationBits, short.MinValue, short.MaxValue);
+                    coordinates[2 * i + 1] = (short)Math.Clamp(y >> interpolationBits, short.MinValue, short.MaxValue);
+                    fractions[i] = (ushort)(((y & fractionalMask) << interpolationBits) | (x & fractionalMask));
+                }
+            }
+            using var xy = Mat.FromPixelData(rect.Height, rect.Width, MatType.CV_16SC2, coordinates);
+            using var weights = Mat.FromPixelData(rect.Height, rect.Width, MatType.CV_16UC1, fractions);
+            Cv2.Remap(source, crop, xy, weights, InterpolationFlags.Linear, BorderTypes.Constant);
         }
 
 

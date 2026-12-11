@@ -99,6 +99,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         private readonly Func<CameraConfig, ICameraClient> _cameraFactory;
         private readonly Func<CommsSettingsSnapshot, CancellationToken, Task>? _saveSettingsAsync;
         private readonly Func<string, CancellationToken, Task<bool?>>? _inspectImageAsync;
+        private readonly Func<CameraFrame, CancellationToken, Task<bool?>>? _inspectFrameAsync;
         private IPlcClient _client;
         private ICameraClient _camera;
         private string _clientMode;
@@ -178,7 +179,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             bool autoConnectOnStartup,
             bool autoRunInspection,
             bool ignoreInspectionResult = false,
-            bool saveCyclePhotos = false)
+            bool saveCyclePhotos = false,
+            Func<CameraFrame, CancellationToken, Task<bool?>>? inspectFrameAsync = null)
         {
             if (config == null)
             {
@@ -188,6 +190,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
             _cameraFactory = cameraFactory ?? throw new ArgumentNullException(nameof(cameraFactory));
             _inspectImageAsync = inspectImageAsync;
+            _inspectFrameAsync = inspectFrameAsync;
             _clientMode = NormalizePlcMode(plcMode);
             _client = _clientFactory(config, _clientMode);
             var normalizedCameraConfig = NormalizeCameraConfig(cameraConfig);
@@ -2427,19 +2430,33 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     }
 
                     CycleStatus = $"Acquiring {camera.Alias}";
-                    var frame = await _camera.AcquireAsync(ct).ConfigureAwait(false);
-                    if (SaveCyclePhotos)
+                    bool inspectFrame = AutoRunInspection && _inspectFrameAsync != null;
+                    var frame = inspectFrame ? await _camera.AcquireForInspectionAsync(ct).ConfigureAwait(false)
+                        : await _camera.AcquireAsync(ct).ConfigureAwait(false);
+                    if (SaveCyclePhotos && frame.Pixels == null)
                     {
                         frame = ArchiveFrameForTablePosition(frame, cyclePosition);
                     }
                     lastFrame = frame;
-                    LastAcquiredImagePath = frame.FilePath;
+                    LastAcquiredImagePath = frame.Pixels == null ? frame.FilePath : string.Empty;
                     CycleStatus = $"Image acquired: {System.IO.Path.GetFileName(frame.FilePath)}";
 
-                    if (AutoRunInspection && _inspectImageAsync != null)
+                    if (inspectFrame || (AutoRunInspection && _inspectImageAsync != null))
                     {
                         CycleStatus = $"Inspection running: {camera.Alias}";
-                        var cameraOk = await _inspectImageAsync(frame.FilePath, ct).ConfigureAwait(false);
+                        var archive = SaveCyclePhotos && frame.Pixels != null
+                            ? Task.Run(() => ArchiveFrameForTablePosition(frame, cyclePosition)) : null;
+                        bool? cameraOk;
+                        try
+                        {
+                            cameraOk = inspectFrame ? await _inspectFrameAsync!(frame, ct).ConfigureAwait(false)
+                                : await _inspectImageAsync!(frame.FilePath, ct).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            if (archive != null)
+                                LastAcquiredImagePath = (await archive.ConfigureAwait(false)).FilePath;
+                        }
                         if (cameraOk.HasValue)
                         {
                             aggregateOk = aggregateOk.HasValue
@@ -2575,7 +2592,15 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                         $"{name}_{DateTime.Now:HHmmssfff}{extension}");
                 }
 
-                System.IO.File.Move(frame.FilePath, destination);
+                if (frame.Pixels == null)
+                    System.IO.File.Move(frame.FilePath, destination);
+                else
+                {
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frame.Pixels));
+                    using var output = new System.IO.FileStream(destination, System.IO.FileMode.CreateNew);
+                    encoder.Save(output);
+                }
             }
 
             GuiLog.Info($"[camera] Saved cycle photo position={position} path='{destination}'");

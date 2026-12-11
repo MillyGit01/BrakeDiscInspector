@@ -32,4 +32,12 @@
     <SolidColorBrush x:Key="UI.Brush.StatusWarning" Color="#FFF59E0B" />
     <SolidColorBrush x:Key="UI.Brush.StatusError" Color="#FFD13438" />
     <SolidColorBrush x:Key="UI.Brush.StatusSimulated" Color="#FFF97316" />
+    <SolidColorBrush x:Key="Inspection.Brush.DatasetOk" Color="ForestGreen" />
+    <SolidColorBrush x:Key="Inspection.Brush.DatasetNg" Color="DarkRed" />
+    <SolidColorBrush x:Key="Inspection.Brush.Connected" Color="LimeGreen" />
+    <SolidColorBrush x:Key="Inspection.Brush.Offline" Color="IndianRed" />
+    <SolidColorBrush x:Key="Inspection.Brush.Unknown" Color="Gray" />
+    <SolidColorBrush x:Key="Inspection.Brush.HudText" Color="Black" />
+    <SolidColorBrush x:Key="Inspection.Brush.HudGrip" Color="#99000000" />
+    <SolidColorBrush x:Key="Inspection.Brush.LoadingSurface" Color="#E6FFFFFF" />
 </ResourceDictionary>

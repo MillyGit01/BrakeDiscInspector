@@ -57,6 +57,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
                 _commsVm.ActiveRecipeRequested += CommsVmOnActiveRecipeRequested;
                 CommsRoot.DataContext = _commsVm;
+                DashboardHome.Equipment = _commsVm;
                 CommsPanel.DataContext = _commsVm;
                 Util.GuiLog.Info($"[comms] DataContext assigned inputs={_commsVm.Inputs.Count} outputs={_commsVm.Outputs.Count} plc_mode={_commsVm.PlcMode} plc_ip={_commsVm.PlcIpAddress} camera_provider={_commsVm.CameraProvider}");
                 SyncCommsWithCurrentLayout();
@@ -118,6 +119,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 {
                     Owner = this
                 };
+                Services.DashboardResources.Apply(window, _dashboardMode, _dashboardDark);
                 window.ShowDialog();
             }
             catch (Exception ex)

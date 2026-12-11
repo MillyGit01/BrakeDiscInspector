@@ -2,6 +2,23 @@
 
 This document describes the WPF GUI under `gui/` as implemented in the repository.
 
+## Dashboard and classic view
+
+The dashboard opens in Spanish and supports light and dark themes. Select **Vista clásica** to return to the original controls or **Dashboard** to switch back. **Ctrl+Shift+D** switches views in the current window, including while editing. The same image, ROI editor and workflow stay alive when switching. Launch the executable with `--classic` or `--dashboard` to override the saved view for one session. View and dashboard theme preferences live in `%LOCALAPPDATA%\BrakeDiscInspector\dashboard.json`.
+
+| Dashboard destination | Existing tools |
+|---|---|
+| Operación · Resumen | Active recipe, inspection scale, latest verdict per ROI and live equipment status |
+| Operación · Lotes | Folder selection, run, pause, stop and results by ROI |
+| Receta y modelos · Recetas | Load, save and manage layout profiles, recipe number and lighting |
+| Receta y modelos · Másteres | Draw, edit and locate the two master patterns and search regions |
+| Receta y modelos · Ajuste fino | Matchers, rotation, scale, thresholds and matching presets |
+| Receta y modelos · Inspección ROI | Configure and evaluate inspection regions, view heatmaps and regions |
+| Receta y modelos · Datos ROI | Per-ROI samples, training, calibration and evaluation |
+| Equipo · Conexiones | PLC, cameras, acquisition cycle and turntable controls |
+
+The image viewer, thumbnail strip and inspection keyboard shortcuts are shared by both views. The classic **Setup GUI** panel retains the existing typography and custom palette controls.
+
 ## Responsibilities (GUI vs Backend)
 **GUI (source of truth for geometry):**
 - ROI drawing and editing (rect/circle/annulus).

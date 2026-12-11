@@ -104,10 +104,10 @@
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="FontWeight" Value="SemiBold"/>
-                        <Setter Property="Foreground" Value="DarkRed"/>
+                        <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetNg}"/>
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding DatasetReady}" Value="True">
-                                <Setter Property="Foreground" Value="ForestGreen"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetOk}"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -189,11 +189,11 @@
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding LastResultOk}" Value="True">
                                 <Setter Property="Text" Value="OK"/>
-                                <Setter Property="Foreground" Value="ForestGreen"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetOk}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding LastResultOk}" Value="False">
                                 <Setter Property="Text" Value="NOK"/>
-                                <Setter Property="Foreground" Value="DarkRed"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetNg}"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>

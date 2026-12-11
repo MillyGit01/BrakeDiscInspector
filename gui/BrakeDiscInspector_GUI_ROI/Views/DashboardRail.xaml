@@ -1,0 +1,76 @@
+<UserControl x:Class="BrakeDiscInspector_GUI_ROI.Views.DashboardRail"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Border Background="{DynamicResource Dashboard.Brush.Rail}">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Padding="12,14,7,14" BorderBrush="{DynamicResource Dashboard.Brush.RailHover}" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <Border Background="{DynamicResource Dashboard.Brush.RailSelected}" Width="31" Height="31" CornerRadius="7" VerticalAlignment="Center">
+                        <Path Width="19" Height="19" Stretch="Uniform" Stroke="{DynamicResource Dashboard.Brush.RailSelectedInk}"
+                              StrokeThickness="1.8" Data="M 2,8 L 2,2 8,2 M 16,2 L 22,2 22,8 M 22,16 L 22,22 16,22 M 8,22 L 2,22 2,16 M 7,12 L 10,15 17,8"/>
+                    </Border>
+                    <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="NISSAN" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource Dashboard.Brush.RailInk}"/>
+                        <TextBlock Text="Virtual Inspector" FontSize="10" Foreground="{DynamicResource Dashboard.Brush.RailMuted}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="MenuItems" Margin="6,0,6,16">
+                <TextBlock Text="OPERACIÓN" Style="{DynamicResource Dashboard.NavSection}" Margin="10,18,0,5"/>
+                <ToggleButton Tag="Overview" Style="{DynamicResource Dashboard.NavButton}" AutomationProperties.Name="Resumen">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Grid24" FontSize="16" Width="20" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                        <TextBlock Text="Resumen" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton Tag="BatchInspection" Style="{DynamicResource Dashboard.NavButton}" AutomationProperties.Name="Lotes">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="List24" FontSize="16" Width="20" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                        <TextBlock Text="Lotes" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </StackPanel>
+                </ToggleButton>
+                <TextBlock Text="RECETA Y MODELOS" Style="{DynamicResource Dashboard.NavSection}" Margin="10,18,0,5"/>
+                <ToggleButton Tag="LayoutSetup" Style="{DynamicResource Dashboard.NavButton}" AutomationProperties.Name="Recetas">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Folder24" FontSize="16" Width="20" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                        <TextBlock Text="Recetas" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton Tag="MasterRois" Style="{DynamicResource Dashboard.NavButton}" AutomationProperties.Name="Másteres">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Target24" FontSize="16" Width="20" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                        <TextBlock Text="Másteres" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton Tag="MasterAdvanced" Style="{DynamicResource Dashboard.NavButton}" ToolTip="Ajuste de máster" AutomationProperties.Name="Ajuste de máster">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Settings24" FontSize="16" Width="20" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                        <TextBlock Text="Ajuste fino" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton Tag="InspectionRois" Style="{DynamicResource Dashboard.NavButton}" AutomationProperties.Name="Inspección ROI">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Scan24" FontSize="16" Width="20" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                        <TextBlock Text="Inspección ROI" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton Tag="InspectionDataset" Style="{DynamicResource Dashboard.NavButton}" ToolTip="Datos y modelos de las ROI" AutomationProperties.Name="Datos y modelos">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Database24" FontSize="16" Width="20" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                        <TextBlock Text="Datos ROI" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </StackPanel>
+                </ToggleButton>
+                <TextBlock Text="EQUIPO" Style="{DynamicResource Dashboard.NavSection}" Margin="10,18,0,5"/>
+                <ToggleButton Tag="Comms" Style="{DynamicResource Dashboard.NavButton}" ToolTip="Comunicaciones de la celda" AutomationProperties.Name="Comunicaciones">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="PlugConnected24" FontSize="16" Width="20" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                        <TextBlock Text="Conexiones" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </StackPanel>
+                </ToggleButton>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</UserControl>

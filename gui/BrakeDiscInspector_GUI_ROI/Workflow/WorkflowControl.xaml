@@ -91,11 +91,11 @@
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding SelectedInspectionRoi.LastResultOk}" Value="True">
                                                 <Setter Property="Text" Value="OK"/>
-                                                <Setter Property="Foreground" Value="ForestGreen"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetOk}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding SelectedInspectionRoi.LastResultOk}" Value="False">
                                                 <Setter Property="Text" Value="NOK"/>
-                                                <Setter Property="Foreground" Value="DarkRed"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.DatasetNg}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

@@ -7,6 +7,7 @@
         xmlns:m="clr-namespace:BrakeDiscInspector_GUI_ROI.Models"
         xmlns:services="clr-namespace:BrakeDiscInspector_GUI_ROI.Services"
         xmlns:workflow="clr-namespace:BrakeDiscInspector_GUI_ROI.Workflow"
+        xmlns:views="clr-namespace:BrakeDiscInspector_GUI_ROI.Views"
         xmlns:conv="clr-namespace:BrakeDiscInspector_GUI_ROI.Converters"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
@@ -22,9 +23,19 @@
         mc:Ignorable="d" Height="707">
 
     <Window.Resources>
+        <sys:Boolean x:Key="MasterEditor.Adaptive">False</sys:Boolean>
+        <sys:Double x:Key="MasterEditor.Width">441</sys:Double>
+        <sys:Double x:Key="MasterEditor.Height">202</sys:Double>
+        <sys:Double x:Key="MasterEditor.MatchWidth">260</sys:Double>
+        <HorizontalAlignment x:Key="MasterEditor.Alignment">Left</HorizontalAlignment>
+        <Thickness x:Key="MasterEditor.AnalyzeMargin">10,0,10,11</Thickness>
+        <Thickness x:Key="MasterEditor.ClearMargin">20,0,0,0</Thickness>
         <conv:BoolToEditSaveTextConverter x:Key="BoolToEditSaveText" />
         <conv:BoolToBrushConverter x:Key="BoolToBrush" />
         <conv:BatchCellStatusToBrushConverter x:Key="BatchCellStatusToBrush" />
+        <DataTemplate x:Key="Inspection.BatchCell">
+            <Ellipse Width="18" Height="18" Fill="{Binding Converter={StaticResource BatchCellStatusToBrush}}" />
+        </DataTemplate>
         <conv:RoiPanelModeToVisibilityConverter x:Key="RoiPanelModeToVisibility" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <SolidColorBrush x:Key="BrushAppBackground" Color="#FFF3F3F3" />
@@ -91,11 +102,11 @@
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="ButtonRoot" Property="Background" Value="{StaticResource CanvasOverlayButtonHoverBrush}" />
+                    <Setter TargetName="ButtonRoot" Property="Background" Value="{DynamicResource CanvasOverlayButtonHoverBrush}" />
                     <Setter TargetName="ButtonRoot" Property="BorderBrush" Value="#44000000" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter TargetName="ButtonRoot" Property="Background" Value="{StaticResource CanvasOverlayButtonPressedBrush}" />
+                    <Setter TargetName="ButtonRoot" Property="Background" Value="{DynamicResource CanvasOverlayButtonPressedBrush}" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter TargetName="ButtonRoot" Property="Opacity" Value="0.45" />
@@ -106,8 +117,8 @@
         <Style x:Key="CanvasOverlayIconButtonStyle"
                TargetType="{x:Type ui:Button}"
                BasedOn="{StaticResource IconOnlyButtonStyle}">
-            <Setter Property="Background" Value="{StaticResource CanvasOverlayButtonBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource CanvasOverlayInkBrush}" />
+            <Setter Property="Background" Value="{DynamicResource CanvasOverlayButtonBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource CanvasOverlayInkBrush}" />
             <Setter Property="BorderBrush" Value="#26000000" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="0" />
@@ -126,7 +137,7 @@
                             <Border Height="5"
                                     VerticalAlignment="Center"
                                     CornerRadius="2.5"
-                                    Background="{StaticResource CanvasOverlayTrackBrush}" />
+                                    Background="{DynamicResource CanvasOverlayTrackBrush}" />
                             <Track x:Name="PART_Track"
                                    VerticalAlignment="Center"
                                    IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
@@ -138,7 +149,7 @@
                                             <ControlTemplate TargetType="{x:Type RepeatButton}">
                                                 <Border Height="5"
                                                         CornerRadius="2.5"
-                                                        Background="{StaticResource CanvasOverlayTrackFillBrush}" />
+                                                        Background="{DynamicResource CanvasOverlayTrackFillBrush}" />
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
@@ -164,7 +175,7 @@
                                                 <Border Width="13"
                                                         Height="13"
                                                         CornerRadius="6.5"
-                                                        Background="{StaticResource CanvasOverlayTrackFillBrush}"
+                                                        Background="{DynamicResource CanvasOverlayTrackFillBrush}"
                                                         BorderBrush="#CCFFFFFF"
                                                         BorderThickness="1" />
                                             </ControlTemplate>
@@ -202,7 +213,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- ===== Top bar ===== -->
-        <Border Grid.Row="0"
+        <Border x:Name="ClassicBrand" Grid.Row="0"
                 Grid.Column="0"
                 Background="{DynamicResource UI.Brush.NavBackground}"
                 BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
@@ -276,6 +287,9 @@
                             VerticalAlignment="Center"
                             HorizontalAlignment="Right"
                             Margin="0">
+                    <ui:Button x:Name="DashboardModeButton" Content="Dashboard" Click="ToggleDashboard_Click"
+                               Style="{StaticResource AppButtonStyle}" Margin="0,0,8,0"
+                               ToolTip="Abrir el dashboard (Ctrl+Mayús+D)"/>
                     <ui:ToggleSwitch x:Name="CompactModeSwitch"
                                      Content="Compact mode"
                                      IsChecked="{Binding IsCompactModeEnabled, Mode=TwoWay, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
@@ -799,8 +813,10 @@
                         <StackPanel x:Name="MasterDefaultPanel" Visibility="Visible">
                             <GroupBox x:Name="MasterRoiGroup"
                                       Header="Master ROI"
-                                      Margin="0,0,0,0" Height="202" ScrollViewer.VerticalScrollBarVisibility="Disabled" Width="441" HorizontalAlignment="Left">
-                                <Grid Margin="8">
+                                      Height="{DynamicResource MasterEditor.Height}" Width="{DynamicResource MasterEditor.Width}"
+                                      HorizontalAlignment="{DynamicResource MasterEditor.Alignment}" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                <views:DashboardEditorGrid Margin="8" Adaptive="{DynamicResource MasterEditor.Adaptive}"
+                                                           MinimumRowWidth="440" StretchStackedEditors="False">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="11*"/>
                                         <ColumnDefinition Width="203*"/>
@@ -906,9 +922,9 @@
                                             </ui:Button>
                                         </WrapPanel>
                                     </StackPanel>
-                                </Grid>
+                                </views:DashboardEditorGrid>
                             </GroupBox>
-                            <Grid Margin="0,12,0,12">
+                            <views:DashboardEditorGrid Margin="0,12,0,12" Adaptive="{DynamicResource MasterEditor.Adaptive}" MinimumRowWidth="370">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
@@ -928,26 +944,34 @@
                                 <ui:Button x:Name="BtnClearCanvas"
                                            Grid.Column="1"
                                            Click="BtnClearCanvas_Click"
-                                           Margin="20,0,0,0" HorizontalAlignment="Left" Width="149">
+                                           Margin="{DynamicResource MasterEditor.ClearMargin}" HorizontalAlignment="Left" Width="149">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <ui:SymbolIcon Symbol="{x:Static ui:SymbolRegular.Eraser24}" Margin="0,0,8,0" FontSize="16"/>
                                         <TextBlock Text="Clear Canvas" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </ui:Button>
-                            </Grid>
+                            </views:DashboardEditorGrid>
 
-                            <GroupBox Header="Match Options"
-                                      Width="260"
-                                      DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" HorizontalAlignment="Left" Margin="0,30,0,12">
+                            <GroupBox Header="Match Options" Width="{DynamicResource MasterEditor.MatchWidth}"
+                                      DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}" HorizontalAlignment="{DynamicResource MasterEditor.Alignment}" Margin="0,30,0,12">
                                 <StackPanel Margin="8,4,0,0">
-                                    <StackPanel Orientation="Horizontal" Margin="0,15,0,8">
-                                        <TextBlock Text="RotRange:" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="TxtRot" Width="60" Margin="4,0,8,0" Text="10"/>
-                                        <TextBlock Text="ScaleMin:" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="TxtSMin" Width="59" Margin="4,0,8,0" Text="0.95"/>
-                                        <TextBlock Text="ScaleMax:" VerticalAlignment="Center"/>
-                                        <TextBox x:Name="TxtSMax" Width="60" Margin="4,0,0,0" Text="1.05"/>
-                                    </StackPanel>
+                                    <views:DashboardEditorGrid Margin="0,15,0,8" Adaptive="{DynamicResource MasterEditor.Adaptive}" MinimumRowWidth="375">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="RotRange:" VerticalAlignment="Center"/>
+                                            <TextBox x:Name="TxtRot" Width="60" Margin="4,0,8,0" Text="10"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Grid.Column="1">
+                                            <TextBlock Text="ScaleMin:" VerticalAlignment="Center"/>
+                                            <TextBox x:Name="TxtSMin" Width="59" Margin="4,0,8,0" Text="0.95"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Grid.Column="2">
+                                            <TextBlock Text="ScaleMax:" VerticalAlignment="Center"/>
+                                            <TextBox x:Name="TxtSMax" Width="60" Margin="4,0,0,0" Text="1.05"/>
+                                        </StackPanel>
+                                    </views:DashboardEditorGrid>
                                     <WrapPanel Height="56" Width="128" HorizontalAlignment="Left">
                                         <ui:Button x:Name="BtnSavePreset" Click="BtnSavePreset_Click" Margin="0,20,8,0">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -963,7 +987,7 @@
                         <StackPanel x:Name="MasterAdvancedOptionsPanel"
                                     Visibility="Collapsed"
                                     Margin="0,8,0,0">
-                            <Grid Margin="0,12,0,0">
+                            <views:DashboardEditorGrid Margin="0,12,0,0" Adaptive="{DynamicResource MasterEditor.Adaptive}" MinimumRowWidth="510">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" MinWidth="221"/>
                                     <ColumnDefinition Width="9"/>
@@ -972,7 +996,7 @@
                                 <GroupBox Header="Analyze Options M1"
                                           UseLayoutRounding="False"
                                           Grid.Column="0"
-                                          Margin="10,0,10,11"
+                                          Margin="{DynamicResource MasterEditor.AnalyzeMargin}"
                                           DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type Window}}}">
                                     <StackPanel Margin="0,4,0,0">
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Width="195">
@@ -1023,7 +1047,7 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </GroupBox>
-                            </Grid>
+                            </views:DashboardEditorGrid>
                             <GroupBox Header="Analyze Options"
                                       Width="240"
                                       Height="204"
@@ -1730,32 +1754,28 @@
                             <DataGridTemplateColumn Header="ROI 1" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Ellipse Width="18" Height="18"
-                                                 Fill="{Binding ROI1, Converter={StaticResource BatchCellStatusToBrush}}"/>
+                                        <ContentPresenter Content="{Binding ROI1}" ContentTemplate="{DynamicResource Inspection.BatchCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="ROI 2" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Ellipse Width="18" Height="18"
-                                                 Fill="{Binding ROI2, Converter={StaticResource BatchCellStatusToBrush}}"/>
+                                        <ContentPresenter Content="{Binding ROI2}" ContentTemplate="{DynamicResource Inspection.BatchCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="ROI 3" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Ellipse Width="18" Height="18"
-                                                 Fill="{Binding ROI3, Converter={StaticResource BatchCellStatusToBrush}}"/>
+                                        <ContentPresenter Content="{Binding ROI3}" ContentTemplate="{DynamicResource Inspection.BatchCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="ROI 4" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Ellipse Width="18" Height="18"
-                                                 Fill="{Binding ROI4, Converter={StaticResource BatchCellStatusToBrush}}"/>
+                                        <ContentPresenter Content="{Binding ROI4}" ContentTemplate="{DynamicResource Inspection.BatchCell}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -3016,7 +3036,7 @@
                 </Grid>
             </ScrollViewer>
         </Grid>
-        <Border Grid.Row="1"
+        <Border x:Name="ClassicNavigation" Grid.Row="1"
                 Grid.Column="0"
                 BorderBrush="{DynamicResource UI.Brush.ControlBorder}"
                 BorderThickness="0,0,1,0"
@@ -3135,6 +3155,35 @@
                 </ui:Button>
             </StackPanel>
         </Border>
+
+        <views:DashboardRail x:Name="DashboardRail" Grid.Row="0" Grid.RowSpan="2" Grid.Column="0"
+                            Visibility="Collapsed" ButtonBase.Click="DashboardNavigation_Click"/>
+        <Border x:Name="DashboardHeader" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3"
+                Visibility="Collapsed" Padding="16,8" MinHeight="64"
+                Background="{DynamicResource Dashboard.Brush.Panel}" BorderBrush="{DynamicResource Dashboard.Brush.Stroke}" BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock x:Name="DashboardSection" Style="{DynamicResource Dashboard.Caption}" Text="OPERACIÓN"/>
+                    <TextBlock x:Name="DashboardPage" Text="Resumen de inspección" TextTrimming="CharacterEllipsis" Style="{DynamicResource Dashboard.PageTitle}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{DynamicResource Dashboard.ToolbarButton}" Click="DashboardCompact_Click" Margin="0,0,6,0"
+                            ToolTip="Cambiar el tamaño de los controles del visor" AutomationProperties.Name="Modo compacto del visor">
+                        <ui:SymbolIcon Symbol="ZoomOut24" FontSize="16"/>
+                    </Button>
+                    <Button x:Name="DashboardThemeButton" Style="{DynamicResource Dashboard.ToolbarButton}" Click="DashboardTheme_Click"
+                            Margin="0,0,6,0" ToolTip="Cambiar tema claro u oscuro" AutomationProperties.Name="Cambiar tema">
+                        <StackPanel Orientation="Horizontal"><ui:SymbolIcon x:Name="DashboardThemeIcon" FontSize="15" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="DashboardThemeText" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel>
+                    </Button>
+                    <Button x:Name="ClassicModeButton" Style="{DynamicResource Dashboard.ToolbarButton}" Content="Vista clásica"
+                            ToolTip="Volver a la interfaz clásica (Ctrl+Mayús+D)" Click="ToggleDashboard_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <views:DashboardOverview x:Name="DashboardHome" ButtonBase.Click="DashboardNavigation_Click" Grid.Row="1" Grid.Column="1" Visibility="Collapsed"
+                                 DataContext="{Binding DataContext, ElementName=WorkflowHost}"/>
 
         <GridSplitter x:Name="PanelSplitter" Grid.Row="1" Grid.Column="2" Style="{StaticResource PanelGridSplitterStyle}" ShowsPreview="True" ResizeBehavior="PreviousAndNext" DragCompleted="PanelSplitter_OnDragCompleted" Margin="0" />
 
@@ -3275,6 +3324,21 @@
                         </Grid>
                     </Grid>
                 </AdornerDecorator>
+                <Border x:Name="DashboardEmptyViewer" Grid.Row="1" IsHitTestVisible="False" Margin="0,8,0,0"
+                        Background="{DynamicResource Dashboard.Brush.Panel}" BorderBrush="{DynamicResource Dashboard.Brush.Stroke}" BorderThickness="1">
+                    <Border.Style>
+                        <Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+                            <MultiDataTrigger><MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Visibility, ElementName=DashboardHeader}" Value="Visible"/>
+                                <Condition Binding="{Binding Source, ElementName=ImgMain}" Value="{x:Null}"/>
+                            </MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible"/></MultiDataTrigger>
+                        </Style.Triggers></Style>
+                    </Border.Style>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="Camera24" FontSize="32" Foreground="{DynamicResource Dashboard.Brush.Accent}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Esperando imagen" FontSize="19" Margin="0,8,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource Dashboard.Brush.Ink}"/>
+                    </StackPanel>
+                </Border>
 
                 <Border x:Name="SnackPanel"
                   Grid.Row="1"
@@ -3354,6 +3418,15 @@
                         PreviewMouseMove="CanvasHud_PreviewMouseMove"
                         PreviewMouseLeftButtonUp="CanvasHud_PreviewMouseLeftButtonUp"
                         LostMouseCapture="CanvasHud_LostMouseCapture">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=DashboardEmptyViewer}" Value="Visible">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <TextBlock Text="{Binding LayoutNameDisplay}"
                                FontFamily="Calibri"
                                FontSize="34"
@@ -3374,8 +3447,8 @@
                       IsHitTestVisible="True"
                       Visibility="{Binding IsImageLoaded, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Converter={StaticResource BoolToVisibility}}">
                     <Border x:Name="ZoomHUD"
-                            Background="{StaticResource CanvasOverlayPanelBrush}"
-                            BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
+                            Background="{DynamicResource CanvasOverlayPanelBrush}"
+                            BorderBrush="{DynamicResource CanvasOverlayBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="6"
                             Padding="3"
@@ -3405,14 +3478,14 @@
                                     <Ellipse Width="2"
                                              Height="2"
                                              Margin="0,0,0,2"
-                                             Fill="#99000000"/>
+                                             Fill="{DynamicResource Inspection.Brush.HudGrip}"/>
                                     <Ellipse Width="2"
                                              Height="2"
                                              Margin="0,0,0,2"
-                                             Fill="#99000000"/>
+                                             Fill="{DynamicResource Inspection.Brush.HudGrip}"/>
                                     <Ellipse Width="2"
                                              Height="2"
-                                             Fill="#99000000"/>
+                                             Fill="{DynamicResource Inspection.Brush.HudGrip}"/>
                                 </StackPanel>
                             </Grid>
                             <ui:Button Style="{StaticResource CanvasOverlayIconButtonStyle}"
@@ -3424,7 +3497,7 @@
                                 <TextBlock Text="-"
                                            FontSize="13"
                                            FontWeight="Black"
-                                           Foreground="Black"
+                                           Foreground="{DynamicResource Inspection.Brush.HudText}"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
@@ -3437,7 +3510,7 @@
                                 <TextBlock Text="+"
                                            FontSize="12"
                                            FontWeight="Black"
-                                           Foreground="Black"
+                                           Foreground="{DynamicResource Inspection.Brush.HudText}"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
@@ -3450,7 +3523,7 @@
                                 <TextBlock Text="&lt;"
                                            FontSize="12"
                                            FontWeight="Black"
-                                           Foreground="Black"
+                                           Foreground="{DynamicResource Inspection.Brush.HudText}"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
@@ -3463,7 +3536,7 @@
                                 <TextBlock Text="&gt;"
                                            FontSize="12"
                                            FontWeight="Black"
-                                           Foreground="Black"
+                                           Foreground="{DynamicResource Inspection.Brush.HudText}"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
@@ -3476,7 +3549,7 @@
                                 <TextBlock Text="Fit"
                                            FontSize="8"
                                            FontWeight="Black"
-                                           Foreground="Black"
+                                           Foreground="{DynamicResource Inspection.Brush.HudText}"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </ui:Button>
@@ -3484,7 +3557,7 @@
                                        Text="100%"
                                        Margin="4,0,1,0"
                                        VerticalAlignment="Center"
-                                       Foreground="Black"
+                                       Foreground="{DynamicResource Inspection.Brush.HudText}"
                                        FontFamily="Segoe UI"
                                        FontSize="8"
                                        FontWeight="SemiBold"/>
@@ -3502,8 +3575,8 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Bottom"
                             Margin="0,0,11,19"
-                            Background="{StaticResource CanvasOverlayPanelBrush}"
-                            BorderBrush="{StaticResource CanvasOverlayBorderBrush}"
+                            Background="{DynamicResource CanvasOverlayPanelBrush}"
+                            BorderBrush="{DynamicResource CanvasOverlayBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="6"
                             Padding="6"
@@ -3516,7 +3589,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="HeatmapScaleLabel"
                                        Text="Heatmap Scale: 1.00"
-                                       Foreground="Black"
+                                       Foreground="{DynamicResource Inspection.Brush.HudText}"
                                        FontFamily="Segoe UI"
                                        FontWeight="SemiBold"
                                        FontSize="10"
@@ -3530,7 +3603,7 @@
                                     Margin="0,0,8,0"/>
                             <TextBlock x:Name="HeatmapOpacityLabel"
                                        Text="Opacity"
-                                       Foreground="Black"
+                                       Foreground="{DynamicResource Inspection.Brush.HudText}"
                                        FontFamily="Segoe UI"
                                        FontWeight="SemiBold"
                                        FontSize="10"
@@ -3649,7 +3722,10 @@
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ImageThumbnails.Count, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="0">
+                                            <DataTrigger Binding="{Binding Visibility, ElementName=DashboardHeader}" Value="Visible">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Dashboard.Brush.Muted}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ImageThumbnails.Count, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="0">
                                                 <Setter Property="Visibility" Value="Visible"/>
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -3657,7 +3733,7 @@
                                 </TextBlock.Style>
                             </TextBlock>
 
-                            <Border Background="#E6FFFFFF"
+                            <Border Background="{DynamicResource Inspection.Brush.LoadingSurface}"
                                     Panel.ZIndex="20"
                                     CornerRadius="6">
                                 <Border.Style>
@@ -3676,7 +3752,7 @@
                                                  IsIndeterminate="True"/>
                                     <TextBlock Margin="0,8,0,0"
                                                Text="Loading Pictures"
-                                               Foreground="Black"
+                                               Foreground="{DynamicResource Inspection.Brush.HudText}"
                                                FontWeight="SemiBold"
                                                TextAlignment="Center"/>
                                 </StackPanel>
@@ -3701,22 +3777,36 @@
                              Margin="6,0,0,0"
                              VerticalAlignment="Center"
                              Stroke="{DynamicResource UI.Brush.ControlBorder}"
-                             StrokeThickness="1"
-                             Fill="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost, Converter={StaticResource BoolToBrush}}" />
+                             StrokeThickness="1">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{DynamicResource Inspection.Brush.Offline}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource Inspection.Brush.Connected}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost}" Value="{x:Null}">
+                                        <Setter Property="Fill" Value="{DynamicResource Inspection.Brush.Unknown}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
                     <TextBlock Margin="6,0,0,0"
                                VerticalAlignment="Center"
-                               FontWeight="SemiBold"
-                               Foreground="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost, Converter={StaticResource BoolToBrush}}">
+                               FontWeight="SemiBold">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Text" Value="offline" />
+                                <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.Offline}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost}" Value="True">
                                         <Setter Property="Text" Value="online" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.Connected}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding DataContext.IsBackendOnline, ElementName=WorkflowHost}" Value="{x:Null}">
                                         <Setter Property="Text" Value="--" />
-                                        <Setter Property="Foreground" Value="{DynamicResource UI.Brush.Foreground}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Inspection.Brush.Unknown}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>

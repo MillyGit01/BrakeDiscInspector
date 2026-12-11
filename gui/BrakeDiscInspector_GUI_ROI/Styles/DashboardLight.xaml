@@ -1,0 +1,107 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Color x:Key="Dashboard.Color.Canvas">#F2F5F7</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Canvas" Color="{StaticResource Dashboard.Color.Canvas}" />
+    <Color x:Key="Dashboard.Color.Panel">#FFFFFF</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Panel" Color="{StaticResource Dashboard.Color.Panel}" />
+    <Color x:Key="Dashboard.Color.Subtle">#F5F8F9</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Subtle" Color="{StaticResource Dashboard.Color.Subtle}" />
+    <Color x:Key="Dashboard.Color.Stroke">#CFDADD</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Stroke" Color="{StaticResource Dashboard.Color.Stroke}" />
+    <Color x:Key="Dashboard.Color.Ink">#152B31</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Ink" Color="{StaticResource Dashboard.Color.Ink}" />
+    <Color x:Key="Dashboard.Color.Muted">#4A6168</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Muted" Color="{StaticResource Dashboard.Color.Muted}" />
+    <Color x:Key="Dashboard.Color.Accent">#006D66</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Accent" Color="{StaticResource Dashboard.Color.Accent}" />
+    <Color x:Key="Dashboard.Color.AccentSoft">#DAF3EF</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.AccentSoft" Color="{StaticResource Dashboard.Color.AccentSoft}" />
+    <Color x:Key="Dashboard.Color.OnAccent">#FFFFFF</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.OnAccent" Color="{StaticResource Dashboard.Color.OnAccent}" />
+    <Color x:Key="Dashboard.Color.AccentHover">#005852</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.AccentHover" Color="{StaticResource Dashboard.Color.AccentHover}" />
+    <Color x:Key="Dashboard.Color.Hover">#E6EFF0</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Hover" Color="{StaticResource Dashboard.Color.Hover}" />
+    <Color x:Key="Dashboard.Color.Rail">#142C33</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Rail" Color="{StaticResource Dashboard.Color.Rail}" />
+    <Color x:Key="Dashboard.Color.RailInk">#EEF7F7</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.RailInk" Color="{StaticResource Dashboard.Color.RailInk}" />
+    <Color x:Key="Dashboard.Color.RailMuted">#B0C3C7</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.RailMuted" Color="{StaticResource Dashboard.Color.RailMuted}" />
+    <Color x:Key="Dashboard.Color.RailHover">#23434A</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.RailHover" Color="{StaticResource Dashboard.Color.RailHover}" />
+    <Color x:Key="Dashboard.Color.RailSelected">#245650</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.RailSelected" Color="{StaticResource Dashboard.Color.RailSelected}" />
+    <Color x:Key="Dashboard.Color.RailSelectedInk">#A7F3E2</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.RailSelectedInk" Color="{StaticResource Dashboard.Color.RailSelectedInk}" />
+    <Color x:Key="Dashboard.Color.RailLine">#385158</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.RailLine" Color="{StaticResource Dashboard.Color.RailLine}" />
+    <Color x:Key="Dashboard.Color.Focus">#007995</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Focus" Color="{StaticResource Dashboard.Color.Focus}" />
+    <Color x:Key="Dashboard.Color.Positive">#107449</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Positive" Color="{StaticResource Dashboard.Color.Positive}" />
+    <Color x:Key="Dashboard.Color.Warning">#8C5400</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Warning" Color="{StaticResource Dashboard.Color.Warning}" />
+    <Color x:Key="Dashboard.Color.Negative">#AF3043</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Negative" Color="{StaticResource Dashboard.Color.Negative}" />
+    <Color x:Key="Dashboard.Color.Simulated">#985000</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Simulated" Color="{StaticResource Dashboard.Color.Simulated}" />
+    <Color x:Key="Dashboard.Color.Disabled">#607177</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Disabled" Color="{StaticResource Dashboard.Color.Disabled}" />
+
+    <Color x:Key="UI.Color.Accent">#006D66</Color>
+    <SolidColorBrush x:Key="Dashboard.Brush.Good" Color="{StaticResource Dashboard.Color.Positive}" />
+    <SolidColorBrush x:Key="Dashboard.Brush.Bad" Color="{StaticResource Dashboard.Color.Negative}" />
+    <SolidColorBrush x:Key="BrushAppBackground" Color="{StaticResource Dashboard.Color.Canvas}" />
+    <SolidColorBrush x:Key="UI.Brush.Foreground" Color="{StaticResource Dashboard.Color.Ink}" />
+    <SolidColorBrush x:Key="UI.Brush.ForegroundMuted" Color="{StaticResource Dashboard.Color.Muted}" />
+    <SolidColorBrush x:Key="UI.Brush.Surface" Color="{StaticResource Dashboard.Color.Subtle}" />
+    <SolidColorBrush x:Key="UI.Brush.SurfaceElevated" Color="{StaticResource Dashboard.Color.Panel}" />
+    <SolidColorBrush x:Key="UI.Brush.TopBarBackground" Color="{StaticResource Dashboard.Color.Panel}" />
+    <SolidColorBrush x:Key="UI.Brush.NavBackground" Color="{StaticResource Dashboard.Color.Subtle}" />
+    <SolidColorBrush x:Key="UI.Brush.NavSelectedBackground" Color="{StaticResource Dashboard.Color.AccentSoft}" />
+    <SolidColorBrush x:Key="UI.Brush.ControlBackground" Color="{StaticResource Dashboard.Color.Panel}" />
+    <SolidColorBrush x:Key="UI.Brush.ControlBackgroundHover" Color="{StaticResource Dashboard.Color.Hover}" />
+    <SolidColorBrush x:Key="UI.Brush.ControlBorder" Color="{StaticResource Dashboard.Color.Stroke}" />
+    <SolidColorBrush x:Key="UI.Brush.ButtonForeground" Color="{StaticResource Dashboard.Color.Ink}" />
+    <SolidColorBrush x:Key="UI.Brush.ButtonBackground" Color="{StaticResource Dashboard.Color.Panel}" />
+    <SolidColorBrush x:Key="UI.Brush.ButtonBackgroundHover" Color="{StaticResource Dashboard.Color.Hover}" />
+    <SolidColorBrush x:Key="UI.Brush.GroupHeaderForeground" Color="{StaticResource Dashboard.Color.Ink}" />
+    <SolidColorBrush x:Key="UI.Brush.FocusRing" Color="{StaticResource Dashboard.Color.Focus}" />
+    <SolidColorBrush x:Key="UI.Brush.Accent" Color="{StaticResource Dashboard.Color.Accent}" />
+    <SolidColorBrush x:Key="UI.Brush.StatusOk" Color="{StaticResource Dashboard.Color.Positive}" />
+    <SolidColorBrush x:Key="UI.Brush.StatusWarning" Color="{StaticResource Dashboard.Color.Warning}" />
+    <SolidColorBrush x:Key="UI.Brush.StatusError" Color="{StaticResource Dashboard.Color.Negative}" />
+    <SolidColorBrush x:Key="UI.Brush.StatusSimulated" Color="{StaticResource Dashboard.Color.Simulated}" />
+
+    <!-- WPF popups and generated selection containers also use these theme keys. -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="{StaticResource Dashboard.Color.Panel}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="{StaticResource Dashboard.Color.Ink}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="{StaticResource Dashboard.Color.Ink}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="{StaticResource Dashboard.Color.Panel}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="{StaticResource Dashboard.Color.Ink}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="{StaticResource Dashboard.Color.Accent}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="{StaticResource Dashboard.Color.OnAccent}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="{StaticResource Dashboard.Color.AccentSoft}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="{StaticResource Dashboard.Color.Ink}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.GrayTextBrushKey}" Color="{StaticResource Dashboard.Color.Disabled}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InfoBrushKey}" Color="{StaticResource Dashboard.Color.Panel}" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InfoTextBrushKey}" Color="{StaticResource Dashboard.Color.Ink}" />
+
+    <SolidColorBrush x:Key="CanvasOverlayPanelBrush" Color="#F4FFFFFF" />
+    <SolidColorBrush x:Key="CanvasOverlayBorderBrush" Color="#B2B7CBCD" />
+    <SolidColorBrush x:Key="CanvasOverlayButtonBrush" Color="#EBF4F4" />
+    <SolidColorBrush x:Key="CanvasOverlayButtonHoverBrush" Color="#D6E8E7" />
+    <SolidColorBrush x:Key="CanvasOverlayButtonPressedBrush" Color="#B9DCD6" />
+    <SolidColorBrush x:Key="CanvasOverlayInkBrush" Color="#152B31" />
+    <SolidColorBrush x:Key="CanvasOverlayTrackBrush" Color="#93ADAD" />
+    <SolidColorBrush x:Key="CanvasOverlayTrackFillBrush" Color="#006D66" />
+    <SolidColorBrush x:Key="Inspection.Brush.HudText" Color="#152B31" />
+    <SolidColorBrush x:Key="Inspection.Brush.HudGrip" Color="#496369" />
+    <SolidColorBrush x:Key="Inspection.Brush.LoadingSurface" Color="#EEFFFFFF" />
+    <SolidColorBrush x:Key="Inspection.Brush.DatasetOk" Color="{StaticResource Dashboard.Color.Positive}" />
+    <SolidColorBrush x:Key="Inspection.Brush.DatasetNg" Color="{StaticResource Dashboard.Color.Negative}" />
+    <SolidColorBrush x:Key="Inspection.Brush.Connected" Color="{StaticResource Dashboard.Color.Positive}" />
+    <SolidColorBrush x:Key="Inspection.Brush.Offline" Color="{StaticResource Dashboard.Color.Negative}" />
+    <SolidColorBrush x:Key="Inspection.Brush.Unknown" Color="{StaticResource Dashboard.Color.Muted}" />
+</ResourceDictionary>

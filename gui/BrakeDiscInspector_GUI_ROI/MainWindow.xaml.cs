@@ -1053,7 +1053,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
         public string ThumbnailFolderDisplay
             => string.IsNullOrWhiteSpace(_thumbnailFolderPath)
-                ? "No image folder selected"
+                ? (RootGrid?.TryFindResource("Dashboard.EmptyImageFolder") as string ?? "No image folder selected")
                 : _thumbnailFolderPath;
 
         public bool IsThumbnailCollectionLoading
@@ -3961,6 +3961,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
                 RemoveAllRoiAdorners();
 
+                InitializeDashboard();
                 GuiLog.Info($"[BOOT] MainWindow ctor EXIT OK"); // CODEX: string interpolation compatibility.
             }
             catch (Exception ex)
@@ -4353,7 +4354,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
             var trimmed = title?.Trim();
             SidePanelTitle.Text = trimmed ?? string.Empty;
-            SidePanelTitle.Visibility = string.IsNullOrEmpty(trimmed)
+            SidePanelTitle.Visibility = _dashboardMode || string.IsNullOrEmpty(trimmed)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
         }
@@ -11239,6 +11240,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     "Initializing Backend",
                     "Waiting for backend service to become ready...",
                     null);
+                DashboardResources.Apply(progressWindow, _dashboardMode, _dashboardDark);
                 progressWindow.Show();
                 IsEnabled = false;
 
@@ -11269,7 +11271,8 @@ namespace BrakeDiscInspector_GUI_ROI
             SetPanelCollapsed(false, updateSettings: false);
             ActivateLayoutSetupPanel();
 
-            if (_hasAppliedLayoutSnapshot || _workflowViewModel?.HasLoadedLayout == true)
+            // The dashboard shows an inline recipe selector when the station has no layout.
+            if (_dashboardMode || _hasAppliedLayoutSnapshot || _workflowViewModel?.HasLoadedLayout == true)
             {
                 return;
             }

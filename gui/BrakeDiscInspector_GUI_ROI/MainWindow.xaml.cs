@@ -169,6 +169,7 @@ namespace BrakeDiscInspector_GUI_ROI
         private bool _hasAppliedLayoutSnapshot;
         private Mat? _masterTemplateM1;
         private Mat? _masterTemplateM2;
+        private LocalMatcher.TemplateVariantSet? _variantsM1, _variantsM2;
         private string? _masterTemplateM1Path;
         private string? _masterTemplateM2Path;
         private string? _masterTemplateKey;
@@ -864,8 +865,14 @@ namespace BrakeDiscInspector_GUI_ROI
         private RoiModel? _tmpBuffer;
         private string _currentImagePath = "";
         private string _currentImagePathWin = "";
+        private CancellationTokenSource? _imageAnalysisCancellation;
+        private readonly SemaphoreSlim _imageAnalysisGate = new(1, 1);
         private string _currentImagePathBackend = "";
-        private BitmapImage? _imgSourceBI;
+        private BitmapSource? _imgSourceBI;
+        private string? _loadedFramePath;
+        private string? _loadedFrameKey;
+        private Lazy<string>? _loadedPixelHash;
+        private Mat? _canonicalFrame;
         private BitmapSource? _currentImageSource;
         private int _imgW, _imgH;
         private bool _hasLoadedImage;
@@ -1665,6 +1672,7 @@ namespace BrakeDiscInspector_GUI_ROI
             AppendLog(FormattableString.Invariant(
                 $"[layout] Master2PatternImagePath='{_layout?.Master2PatternImagePath}'"));
             RefreshMasterTemplateCache($"layout:{sourceContext}");
+            _workflowViewModel?.WarmInspectionModels();
             if (_layout?.InspectionRois != null)
             {
                 foreach (var roi in _layout.InspectionRois)
@@ -3964,6 +3972,11 @@ namespace BrakeDiscInspector_GUI_ROI
 
         protected override void OnClosed(EventArgs e)
         {
+            _canonicalFrame?.Dispose();
+            _canonicalFrame = null;
+            bgrFrame?.Dispose();
+            bgrFrame = null;
+            ClearMasterTemplateCache("close");
             Settings.Default.SidePanelWidth = _lastSidePanelWidth;
             Settings.Default.IsSidePanelCollapsed = _isPanelCollapsed;
             Settings.Default.Save();
@@ -5687,7 +5700,10 @@ namespace BrakeDiscInspector_GUI_ROI
                     showSnackbar: Snack,
                     showBusyDialog: ShowBusy,
                     updateBusyProgress: UpdateBusy,
-                    hideBusyDialog: HideBusy);
+                    hideBusyDialog: HideBusy,
+                    hasLoadedFrame: () => _loadedFramePath == _currentImagePathWin && _imgSourceBI != null,
+                    exportInspectionSlotsAsync: ExportInspectionSlotsAsync,
+                    getFrameIdentity: () => _imgSourceBI);
 
                 DataContext = _workflowViewModel;
                 _workflowViewModel.SetLayoutName(GetCurrentLayoutName());
@@ -5726,6 +5742,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 EnsureInspectionDatasetStructure();
                 _workflowViewModel.SetMasterLayout(_layout);
                 _workflowViewModel.SetInspectionRoisCollection(_layout?.InspectionRois);
+                _workflowViewModel.WarmInspectionModels();
                 _workflowViewModel.AlignDatasetPathsWithCurrentLayout();
 
                 SyncDrawToolFromViewModel();
@@ -7071,8 +7088,9 @@ namespace BrakeDiscInspector_GUI_ROI
             }
         }
 
-        private void LoadImage(string path, bool runAutoAnalyze = true)
+        private void LoadImage(string path, bool runAutoAnalyze = true, BitmapSource? acquiredFrame = null)
         {
+            _imageAnalysisCancellation?.Cancel();
             _currentImagePathWin = path;
             _currentImagePathBackend = path;
             _currentImagePath = _currentImagePathWin;
@@ -7084,11 +7102,31 @@ namespace BrakeDiscInspector_GUI_ROI
 
             ViewModel?.BeginManualInspection(path);
 
-            _imgSourceBI = new BitmapImage();
-            _imgSourceBI.BeginInit();
-            _imgSourceBI.CacheOption = BitmapCacheOption.OnLoad;
-            _imgSourceBI.UriSource = new Uri(_currentImagePathWin);
-            _imgSourceBI.EndInit();
+            byte[]? encoded = null;
+            if (acquiredFrame == null)
+            {
+                encoded = File.ReadAllBytes(path);
+                using var stream = new MemoryStream(encoded, writable: false);
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.StreamSource = stream;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                _imgSourceBI = bitmap;
+            }
+            else
+            {
+                _imgSourceBI = acquiredFrame;
+            }
+
+            var loaded = _imgSourceBI;
+            _loadedPixelHash = new Lazy<string>(() => HashSHA256(GetPixels(loaded)));
+            _canonicalFrame?.Dispose();
+            _canonicalFrame = null;
+            _loadedFrameKey = encoded == null ? _loadedPixelHash.Value : HashSHA256(encoded);
+            _loadedFramePath = path;
+            _lastImageKeyDetail = $"file='{path}' size={loaded.PixelWidth}x{loaded.PixelHeight} hash=sha256({(encoded == null ? "pixels" : "bytes")})";
 
             ImgMain.Source = _imgSourceBI;
             ResetCanvasViewport();
@@ -7110,7 +7148,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
             try
             {
-                var newFrame = Cv2.ImRead(path, ImreadModes.Color);
+                using var mono = encoded == null ? BitmapSourceConverter.ToMat(loaded) : null;
+                var newFrame = mono == null ? Cv2.ImDecode(encoded!, ImreadModes.Color) : mono.CvtColor(ColorConversionCodes.GRAY2BGR);
                 if (newFrame == null || newFrame.Empty())
                 {
                     newFrame?.Dispose();
@@ -7150,46 +7189,6 @@ namespace BrakeDiscInspector_GUI_ROI
             RedrawOverlaySafe();
             DumpUiShapesMap("imgload:post-redraw");
             ClearHeatmapOverlay();
-
-            if (runAutoAnalyze)
-            {
-                Dispatcher.InvokeAsync(async () =>
-            {
-                await Dispatcher.Yield(DispatcherPriority.Loaded);
-                SyncOverlayToImage(scheduleResync: true);
-                await Dispatcher.Yield(DispatcherPriority.Render);
-                await Dispatcher.Yield(DispatcherPriority.Background);
-
-                if (ViewModel?.HasLoadedLayout != true)
-                {
-                    AppendLog("[auto-analyze] skipped: layout not loaded");
-                    Snack("Please load a layout");
-                    return;
-                }
-
-                if (HasAllMastersAndInspectionsDefined())
-                {
-                    try
-                    {
-                        LogDebug("[auto-analyze] ImageLoaded → AnalyzeMaster()");
-                        var mastersOk = await AnalyzeMastersAsync(showFailureDialog: false);
-                        if (!mastersOk)
-                        {
-                            AppendLog("[auto-analyze] stopped: master detection failed; enabled ROI inspection skipped.");
-                            LogDebug("[auto-analyze] stopped: master detection failed; keeping Err state.");
-                            return;
-                        }
-
-                        ScheduleSyncOverlay(force: true, reason: "AutoAnalyzeAfterImageLoad");
-                        await AutoEvaluateEnabledRoisAfterImageLoadAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        LogDebug($"[auto-analyze] failed: {ex.Message}");
-                    }
-                }
-            }, DispatcherPriority.Loaded);
-            }
 
             UpdateRoiHud();
 
@@ -7274,26 +7273,70 @@ namespace BrakeDiscInspector_GUI_ROI
             }
             SelectThumbnailForPath(path);
             EnablePresetsTab(true);
+            if (runAutoAnalyze)
+            {
+                var selection = new CancellationTokenSource();
+                _imageAnalysisCancellation = selection;
+                _ = AnalyzeSelectedImageAsync(selection);
+            }
         }
 
-        private async Task AutoEvaluateEnabledRoisAfterImageLoadAsync()
+        private async Task AnalyzeSelectedImageAsync(CancellationTokenSource selection)
         {
-            var vm = ViewModel;
-            if (vm?.InferEnabledRoisCommand?.CanExecute(null) != true)
-            {
-                AppendLog("[auto-eval] skipped: no enabled inspection ROIs or workflow busy");
-                return;
-            }
-
+            var ct = selection.Token;
             try
             {
-                AppendLog("[auto-eval] evaluating enabled ROIs after image load");
-                await vm.EvaluateEnabledRoisForAutomationAsync(CancellationToken.None);
+                await _imageAnalysisGate.WaitAsync(ct);
+                try
+                {
+                    if (ImgMain.ActualWidth <= 0 || ImgMain.ActualHeight <= 0 || !IsOverlayAligned())
+                    {
+                        await Dispatcher.Yield(DispatcherPriority.Loaded);
+                        ct.ThrowIfCancellationRequested();
+                        SyncOverlayToImage(scheduleResync: true);
+                        await Dispatcher.Yield(DispatcherPriority.Render);
+                    }
+                    ct.ThrowIfCancellationRequested();
+
+                    var vm = ViewModel;
+                    if (vm?.HasLoadedLayout != true)
+                    {
+                        AppendLog("[auto-analyze] skipped: layout not loaded");
+                        Snack("Please load a layout");
+                        return;
+                    }
+                    if (!HasAllMastersAndInspectionsDefined()) return;
+
+                    await vm.EvaluateSelectedImageAsync(async () =>
+                    {
+                        if (!await AnalyzeMastersAsync(showFailureDialog: false, ct: ct))
+                        {
+                            AppendLog("[auto-analyze] stopped: master detection failed; enabled ROI inspection skipped.");
+                            return false;
+                        }
+                        ct.ThrowIfCancellationRequested();
+                        ScheduleSyncOverlay(force: true, reason: "AutoAnalyzeAfterImageLoad");
+                        return true;
+                    }, ct);
+                }
+                finally
+                {
+                    _imageAnalysisGate.Release();
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                LogDebug("[auto-analyze] selection superseded");
             }
             catch (Exception ex)
             {
                 AppendLog($"[auto-eval] failed after image load: {ex.Message}");
                 LogDebug($"[auto-eval] failed after image load: {ex.Message}");
+            }
+            finally
+            {
+                if (ReferenceEquals(_imageAnalysisCancellation, selection)) _imageAnalysisCancellation = null;
+                selection.Dispose();
             }
         }
 
@@ -13549,7 +13592,7 @@ namespace BrakeDiscInspector_GUI_ROI
             });
         }
 
-        private async Task<bool> AnalyzeMastersAsync(bool showFailureDialog)
+        private async Task<bool> AnalyzeMastersAsync(bool showFailureDialog, CancellationToken ct = default)
         {
             if (!_mastersSeededForImage)
             {
@@ -13568,9 +13611,9 @@ namespace BrakeDiscInspector_GUI_ROI
 
             try
             {
-                return await AnalyzeMastersCoreAsync(showFailureDialog);
+                return await AnalyzeMastersCoreAsync(showFailureDialog, ct);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // CODEX: string interpolation compatibility.
                 AppendLog($"[ANALYZE] error inesperado: {ex}");
@@ -13583,7 +13626,7 @@ namespace BrakeDiscInspector_GUI_ROI
             }
         }
 
-        private async Task<bool> AnalyzeMastersCoreAsync(bool showFailureDialog)
+        private async Task<bool> AnalyzeMastersCoreAsync(bool showFailureDialog, CancellationToken ct)
         {
             // CODEX: string interpolation compatibility.
             AppendLog($"[ANALYZE] Begin AnalyzeMastersAsync");
@@ -13699,7 +13742,14 @@ namespace BrakeDiscInspector_GUI_ROI
             // CODEX: string interpolation compatibility.
             AppendLog($"[ANALYZE] Using local matcher for masters (local-only).");
 
-            var localImagePath = _currentImagePathWin;
+            // Retained headers keep this frame and both references alive across recipe/image changes.
+            if (bgrFrame == null || bgrFrame.Empty()) return false;
+            using var inputFrame = bgrFrame.SubMat(0, bgrFrame.Rows, 0, bgrFrame.Cols);
+            using var m1Override = _masterTemplateM1!.SubMat(0, _masterTemplateM1.Rows, 0, _masterTemplateM1.Cols);
+            using var m2Override = _masterTemplateM2!.SubMat(0, _masterTemplateM2.Rows, 0, _masterTemplateM2.Cols);
+            EnsureMasterVariants(effectiveAnalyze.RotRange, effectiveAnalyze.ScaleMin, effectiveAnalyze.ScaleMax);
+            using var variants1 = _variantsM1!.Retain(m1Override);
+            using var variants2 = _variantsM2!.Retain(m2Override);
             var localAnalyze = effectiveAnalyze;
             var localM1Pattern = _layout?.Master1Pattern?.Clone();
             var localM2Pattern = _layout?.Master2Pattern?.Clone();
@@ -13725,18 +13775,10 @@ namespace BrakeDiscInspector_GUI_ROI
                 {
                     logs.Add("[FLOW] Usando matcher local");
                     var loadSw = Stopwatch.StartNew();
-                    using var img = Cv.Cv2.ImRead(localImagePath);
+                    using var img = inputFrame.CvtColor(ColorConversionCodes.BGR2GRAY);
                     loadSw.Stop();
                     loadMsLocal = loadSw.ElapsedMilliseconds;
-                    Mat? m1Override = null;
-                    Mat? m2Override = null;
-                    try
                     {
-                        if (_masterTemplateM1 != null)
-                            m1Override = _masterTemplateM1.Clone();
-                        if (_masterTemplateM2 != null)
-                            m2Override = _masterTemplateM2.Clone();
-
                         var matchSw = Stopwatch.StartNew();
                         Action<string> patternLog = msg =>
                         {
@@ -13744,9 +13786,14 @@ namespace BrakeDiscInspector_GUI_ROI
                             try { GuiLog.Info(msg); } catch { }
                         };
 
-                        var res1 = LocalMatcher.MatchInSearchROIWithDetails(img, localM1Pattern, localM1Search,
-                            localAnalyze.FeatureM1, localAnalyze.ThrM1, localAnalyze.RotRange, localAnalyze.ScaleMin, localAnalyze.ScaleMax, m1Override,
-                            patternLog, "M1");
+                        LocalMatcher.LocalMatchResult res1 = null!, res2 = null!;
+                        Parallel.Invoke(
+                            () => res1 = LocalMatcher.MatchInSearchROIWithDetailsGray(img, localM1Pattern, localM1Search,
+                                localAnalyze.FeatureM1, localAnalyze.ThrM1, localAnalyze.RotRange, localAnalyze.ScaleMin,
+                                localAnalyze.ScaleMax, m1Override, patternLog, "M1", variants1),
+                            () => res2 = LocalMatcher.MatchInSearchROIWithDetailsGray(img, localM2Pattern, localM2Search,
+                                localAnalyze.FeatureM2, localAnalyze.ThrM2, localAnalyze.RotRange, localAnalyze.ScaleMin,
+                                localAnalyze.ScaleMax, m2Override, patternLog, "M2", variants2));
                         m1Detail = res1;
                         if (localAnalyze.ThrM1 < 70) LogToFileAndUI($"[PATTERN][WARN] low threshold role=M1 threshold={localAnalyze.ThrM1} score={res1.Score} requested={res1.ModeRequested} used={res1.ModeUsed} risk='false-positive'");
                         if (res1.Center.HasValue)
@@ -13761,9 +13808,6 @@ namespace BrakeDiscInspector_GUI_ROI
                             logs.Add("[LOCAL] M1 no encontrado");
                         }
 
-                        var res2 = LocalMatcher.MatchInSearchROIWithDetails(img, localM2Pattern, localM2Search,
-                            localAnalyze.FeatureM2, localAnalyze.ThrM2, localAnalyze.RotRange, localAnalyze.ScaleMin, localAnalyze.ScaleMax, m2Override,
-                            patternLog, "M2");
                         m2Detail = res2;
                         if (localAnalyze.ThrM2 < 70) LogToFileAndUI($"[PATTERN][WARN] low threshold role=M2 threshold={localAnalyze.ThrM2} score={res2.Score} requested={res2.ModeRequested} used={res2.ModeUsed} risk='false-positive'");
                         matchSw.Stop();
@@ -13780,11 +13824,6 @@ namespace BrakeDiscInspector_GUI_ROI
                             logs.Add("[LOCAL] M2 no encontrado");
                         }
                     }
-                    finally
-                    {
-                        m1Override?.Dispose();
-                        m2Override?.Dispose();
-                    }
                 }
                 catch (DllNotFoundException ex)
                 {
@@ -13799,6 +13838,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 return (m1: m1, m2: m2, score1: score1, score2: score2, angle1: angle1, angle2: angle2, m1Detail: m1Detail, m2Detail: m2Detail, loadMs: loadMsLocal, matchMs: matchMsLocal, logs: logs, disableLocal: disableLocal);
             });
 
+            ct.ThrowIfCancellationRequested();
             foreach (var log in localResult.logs)
             {
                 AppendLog(log);
@@ -14032,6 +14072,7 @@ namespace BrakeDiscInspector_GUI_ROI
             var uiApplySw = Stopwatch.StartNew();
             await UIAsync(() =>
             {
+                ct.ThrowIfCancellationRequested();
                 try
                 {
                     LogAnalyzeApplyState();
@@ -14047,6 +14088,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     AppendLog($"[UI] Post-Analyze refresh failed: {ex.Message}");
                 }
             }, DispatcherPriority.Render);
+            ct.ThrowIfCancellationRequested();
             uiApplySw.Stop();
             AppendLog($"[ANALYZE][timing] ui_apply_ms={uiApplySw.ElapsedMilliseconds}");
 
@@ -14425,6 +14467,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private string ComputeImageSeedKey()
         {
+            if (_loadedFrameKey != null && _loadedFramePath == _currentImagePathWin)
+                return _loadedFrameKey;
             try
             {
                 if (!string.IsNullOrWhiteSpace(_currentImagePathWin) && File.Exists(_currentImagePathWin))
@@ -15186,7 +15230,9 @@ namespace BrakeDiscInspector_GUI_ROI
                     return null;
                 }
 
-                return mat;
+                if (mat.Channels() == 1) return mat;
+                using (mat)
+                    return mat.CvtColor(mat.Channels() == 4 ? ColorConversionCodes.BGRA2GRAY : ColorConversionCodes.BGR2GRAY);
             }
             catch (Exception ex)
             {
@@ -15195,8 +15241,24 @@ namespace BrakeDiscInspector_GUI_ROI
             }
         }
 
+        private void EnsureMasterVariants(int range, double minScale, double maxScale)
+        {
+            static void Prepare(ref LocalMatcher.TemplateVariantSet? cache, Mat pattern, int range, double min, double max)
+            {
+                if (cache?.Matches(pattern, range, min, max) == true) return;
+                var replacement = LocalMatcher.BuildTemplateVariantSet(pattern, range, min, max);
+                cache?.Dispose();
+                cache = replacement;
+            }
+            Prepare(ref _variantsM1, _masterTemplateM1!, range, minScale, maxScale);
+            Prepare(ref _variantsM2, _masterTemplateM2!, range, minScale, maxScale);
+        }
+
         private void ClearMasterTemplateCache(string reason)
         {
+            _variantsM1?.Dispose();
+            _variantsM2?.Dispose();
+            _variantsM1 = _variantsM2 = null;
             _masterTemplateM1?.Dispose();
             _masterTemplateM2?.Dispose();
             _masterTemplateM1 = null;
@@ -15238,6 +15300,8 @@ namespace BrakeDiscInspector_GUI_ROI
         private bool TryEnsureMasterTemplates(string context, out string templateKey)
         {
             templateKey = BuildMasterTemplateKey(_layout?.Master1PatternImagePath, _layout?.Master2PatternImagePath);
+            if (_masterTemplateKey != null && _masterTemplateKey != templateKey)
+                ClearMasterTemplateCache("template-changed");
             var m1Path = _layout?.Master1PatternImagePath;
             var m2Path = _layout?.Master2PatternImagePath;
 
@@ -15290,13 +15354,19 @@ namespace BrakeDiscInspector_GUI_ROI
                 return;
             }
 
-            _ = TryEnsureMasterTemplates(context, out _);
+            if (TryEnsureMasterTemplates(context, out _))
+            {
+                var options = GetEffectiveAnalyzeOptions();
+                EnsureMasterVariants(options.RotRange, options.ScaleMin, options.ScaleMax);
+            }
         }
 
         private async Task<Workflow.RoiExportResult?> ExportCurrentRoiCanonicalAsync()
         {
             RoiModel? roiImage = null;
             BitmapSource? imageSource = null;
+            Mat? retainedFrame = null;
+            Lazy<string>? pixelHash = null;
 
             await Dispatcher.InvokeAsync(() =>
             {
@@ -15420,6 +15490,12 @@ namespace BrakeDiscInspector_GUI_ROI
                     }
 
                     imageSource = src;
+                    if (roiImage != null && ReferenceEquals(src, _imgSourceBI))
+                    {
+                        _canonicalFrame ??= BitmapSourceConverter.ToMat(src);
+                        retainedFrame = _canonicalFrame.SubMat(0, _canonicalFrame.Rows, 0, _canonicalFrame.Cols);
+                        pixelHash = _loadedPixelHash;
+                    }
                 }
             });
 
@@ -15436,72 +15512,104 @@ namespace BrakeDiscInspector_GUI_ROI
                 return null;
             }
 
-            return await Task.Run(() =>
+            using var frame = retainedFrame ?? BitmapSourceConverter.ToMat(imageSource);
+            var imageHash = pixelHash ?? new Lazy<string>(() => HashSHA256(GetPixels(imageSource)));
+            return await Task.Run(() => ExportCanonicalCrop(frame, roiImage, imageHash, message => LogDebug(message))).ConfigureAwait(false);
+        }
+
+        private async Task<Workflow.RoiExportResult[]> ExportInspectionSlotsAsync(IReadOnlyList<int> indices, CancellationToken ct)
+        {
+            if (!Dispatcher.CheckAccess())
+                return await Dispatcher.InvokeAsync(() => ExportInspectionSlotsAsync(indices, ct), DispatcherPriority.Send, ct).Task.Unwrap().ConfigureAwait(false);
+
+            ct.ThrowIfCancellationRequested();
+            var source = _currentImageSource ?? throw new InvalidOperationException("No inspection frame is loaded.");
+            var rois = indices.Select(index =>
             {
-                var roiForExport = roiImage!.Clone();
-                var roiRect = RoiRectImageSpace(roiForExport);
+                var slot = GetInspectionSlotModel(index) ?? throw new InvalidOperationException($"Missing geometry for inspection slot {index}.");
+                return LooksLikeCanvasCoords(slot) ? CanvasToImage(slot) : slot.Clone();
+            }).ToArray();
 
-                using var srcMat = BitmapSourceConverter.ToMat(imageSource);
-                if (srcMat.Empty())
+            // Retain one immutable frame and all aligned slot geometries before yielding the UI thread.
+            if (!ReferenceEquals(source, _imgSourceBI) || _loadedPixelHash == null)
+                throw new InvalidOperationException("The inspection frame changed before exporting its ROIs.");
+            _canonicalFrame ??= BitmapSourceConverter.ToMat(source);
+            using var frame = _canonicalFrame.SubMat(0, _canonicalFrame.Rows, 0, _canonicalFrame.Cols);
+            var imageHash = _loadedPixelHash;
+            return await ExportInspectionCropsAsync(frame, rois, imageHash, ct, message => LogDebug(message)).ConfigureAwait(false);
+        }
+
+        internal static async Task<Workflow.RoiExportResult[]> ExportInspectionCropsAsync(Mat frame, IReadOnlyList<RoiModel> rois,
+            Lazy<string> imageHash, CancellationToken ct, Action<string>? log = null)
+        {
+            var exports = await Task.WhenAll(rois.Select(roi => Task.Run(() =>
+                ExportCanonicalCrop(frame, roi, imageHash, log) ?? throw new InvalidOperationException($"Could not export inspection ROI '{roi.Id}'."), ct))).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return exports;
+        }
+
+        private static Workflow.RoiExportResult? ExportCanonicalCrop(Mat srcMat, RoiModel roiForExport, Lazy<string> imageHash, Action<string>? log)
+        {
+            var roiRect = RoiRectImageSpace(roiForExport);
+            if (srcMat.Empty())
+            {
+                log?.Invoke("[Eval] Source Mat empty.");
+                return null;
+            }
+
+            if (!RoiCropUtils.TryBuildRoiCropInfo(roiForExport, out var cropInfo))
+            {
+                log?.Invoke("[Eval] TryBuildRoiCropInfo failed for inspection ROI.");
+                return null;
+            }
+
+            if (!RoiCropUtils.TryGetRotatedCrop(srcMat, cropInfo, roiForExport.AngleDeg, out var cropMat, out var cropRect))
+            {
+                log?.Invoke("[Eval] TryGetRotatedCrop failed for inspection ROI.");
+                return null;
+            }
+
+            Mat? maskMat = null;
+            Mat? encodeMat = null;
+            try
+            {
+                bool needsMask = roiForExport.Shape == RoiShape.Circle || roiForExport.Shape == RoiShape.Annulus;
+                if (needsMask)
                 {
-                    LogDebug("[Eval] Source Mat empty.");
+                    maskMat = RoiCropUtils.BuildRoiMask(cropInfo, cropRect);
+                }
+
+                encodeMat = RoiCropUtils.ConvertCropToBgra(cropMat, maskMat);
+                if (!Cv2.ImEncode(".png", encodeMat, out var pngBytes) || pngBytes == null || pngBytes.Length == 0)
+                {
+                    log?.Invoke("[Eval] Failed to encode ROI crop to PNG.");
                     return null;
                 }
 
-                if (!RoiCropUtils.TryBuildRoiCropInfo(roiForExport, out var cropInfo))
+                var cropBitmap = BitmapSourceConverter.ToBitmapSource(encodeMat);
+                if (cropBitmap.CanFreeze && !cropBitmap.IsFrozen)
                 {
-                    LogDebug("[Eval] TryBuildRoiCropInfo failed for inspection ROI.");
-                    return null;
+                    try { cropBitmap.Freeze(); } catch { }
                 }
 
-                if (!RoiCropUtils.TryGetRotatedCrop(srcMat, cropInfo, roiForExport.AngleDeg, out var cropMat, out var cropRect))
+                var imgHash = imageHash.Value;
+                var cropHash = HashSHA256(GetPixels(cropBitmap));
+                var cropRectInt = new System.Windows.Int32Rect(cropRect.X, cropRect.Y, cropRect.Width, cropRect.Height);
+
+                log?.Invoke($"[Eval] imgHash={imgHash} cropHash={cropHash} rect=({cropRectInt.X},{cropRectInt.Y},{cropRectInt.Width},{cropRectInt.Height}) roiRect=({roiRect.X},{roiRect.Y},{roiRect.Width},{roiRect.Height}) angle={roiForExport.AngleDeg:0.##}");
+
+                var shapeJson = BuildShapeJsonForExport(roiForExport, cropInfo, cropRect);
+                return new Workflow.RoiExportResult(pngBytes, shapeJson, roiForExport.Clone(), imgHash, cropHash, cropRectInt);
+            }
+            finally
+            {
+                if (encodeMat != null && !ReferenceEquals(encodeMat, cropMat))
                 {
-                    LogDebug("[Eval] TryGetRotatedCrop failed for inspection ROI.");
-                    return null;
+                    encodeMat.Dispose();
                 }
-
-                Mat? maskMat = null;
-                Mat? encodeMat = null;
-                try
-                {
-                    bool needsMask = roiForExport.Shape == RoiShape.Circle || roiForExport.Shape == RoiShape.Annulus;
-                    if (needsMask)
-                    {
-                        maskMat = RoiCropUtils.BuildRoiMask(cropInfo, cropRect);
-                    }
-
-                    encodeMat = RoiCropUtils.ConvertCropToBgra(cropMat, maskMat);
-                    if (!Cv2.ImEncode(".png", encodeMat, out var pngBytes) || pngBytes == null || pngBytes.Length == 0)
-                    {
-                        LogDebug("[Eval] Failed to encode ROI crop to PNG.");
-                        return null;
-                    }
-
-                    var cropBitmap = BitmapSourceConverter.ToBitmapSource(encodeMat);
-                    if (cropBitmap.CanFreeze && !cropBitmap.IsFrozen)
-                    {
-                        try { cropBitmap.Freeze(); } catch { }
-                    }
-
-                    var imgHash = HashSHA256(GetPixels(imageSource));
-                    var cropHash = HashSHA256(GetPixels(cropBitmap));
-                    var cropRectInt = new System.Windows.Int32Rect(cropRect.X, cropRect.Y, cropRect.Width, cropRect.Height);
-
-                    LogDebug($"[Eval] imgHash={imgHash} cropHash={cropHash} rect=({cropRectInt.X},{cropRectInt.Y},{cropRectInt.Width},{cropRectInt.Height}) roiRect=({roiRect.X},{roiRect.Y},{roiRect.Width},{roiRect.Height}) angle={roiForExport.AngleDeg:0.##}");
-
-                    var shapeJson = BuildShapeJsonForExport(roiForExport, cropInfo, cropRect);
-                    return new Workflow.RoiExportResult(pngBytes, shapeJson, roiForExport.Clone(), imgHash, cropHash, cropRectInt);
-                }
-                finally
-                {
-                    if (encodeMat != null && !ReferenceEquals(encodeMat, cropMat))
-                    {
-                        encodeMat.Dispose();
-                    }
-                    maskMat?.Dispose();
-                    cropMat.Dispose();
-                }
-            }).ConfigureAwait(false);
+                maskMat?.Dispose();
+                cropMat.Dispose();
+            }
         }
 
         private static string BuildShapeJsonForExport(RoiModel roi, RoiCropInfo cropInfo, Cv.Rect cropRect)

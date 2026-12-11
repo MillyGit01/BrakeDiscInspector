@@ -15,5 +15,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         Task DisconnectAsync();
 
         Task<CameraFrame> AcquireAsync(CancellationToken ct = default);
+
+        Task<CameraFrame> AcquireForInspectionAsync(CancellationToken ct) => AcquireAsync(ct);
     }
 }

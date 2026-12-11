@@ -46,13 +46,14 @@ namespace BrakeDiscInspector_GUI_ROI
                     cameraConfig,
                     CameraClientFactory.Create,
                     SaveCommsSettingsAsync,
-                    RunCommsInspectionAsync,
+                    null,
                     plcSettings.PollIntervalMs,
                     _appConfig.Comms?.RequirePartPresent ?? true,
                     _appConfig.Comms?.AutoConnectOnStartup ?? false,
                     _appConfig.Comms?.AutoRunInspectionOnTrigger ?? false,
                     _appConfig.Comms?.IgnoreInspectionResult ?? false,
-                    _appConfig.Comms?.SaveCyclePhotos ?? false);
+                    _appConfig.Comms?.SaveCyclePhotos ?? false,
+                    inspectFrameAsync: RunCommsInspectionAsync);
 
                 _commsVm.ActiveRecipeRequested += CommsVmOnActiveRecipeRequested;
                 CommsRoot.DataContext = _commsVm;
@@ -214,15 +215,16 @@ namespace BrakeDiscInspector_GUI_ROI
                 : new SimulatedPlcClient(config);
         }
 
-        private async Task<bool?> RunCommsInspectionAsync(string imagePath, CancellationToken ct)
+        private async Task<bool?> RunCommsInspectionAsync(CameraFrame frame, CancellationToken ct)
         {
-            if (string.IsNullOrWhiteSpace(imagePath) || !System.IO.File.Exists(imagePath))
+            var imagePath = frame.FilePath;
+            if (frame.Pixels == null && (string.IsNullOrWhiteSpace(imagePath) || !System.IO.File.Exists(imagePath)))
             {
                 Util.GuiLog.Warn($"[comms] inspection skipped: image not found '{imagePath}'");
                 return null;
             }
 
-            await Dispatcher.InvokeAsync(() => LoadImage(imagePath, runAutoAnalyze: false));
+            await Dispatcher.InvokeAsync(() => LoadImage(imagePath, runAutoAnalyze: false, acquiredFrame: frame.Pixels));
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
 
             if (!HasAllMastersAndInspectionsDefined())
@@ -236,7 +238,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 return null;
             }
 
-            var mastersOk = await AnalyzeMastersAsync(showFailureDialog: false).ConfigureAwait(false);
+            var mastersOk = await Dispatcher.InvokeAsync(() => AnalyzeMastersAsync(showFailureDialog: false, ct)).Task.Unwrap().ConfigureAwait(false);
             if (!mastersOk)
             {
                 Util.GuiLog.Warn("[comms] inspection aborted: master detection failed; keeping ERR state.");
@@ -249,7 +251,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 return null;
             }
 
-            return await vm.EvaluateEnabledRoisForAutomationAsync(ct).ConfigureAwait(false);
+            return await vm.EvaluateEnabledRoisForAutomationAsync(ct, groupRois: true).ConfigureAwait(false);
         }
     }
 }

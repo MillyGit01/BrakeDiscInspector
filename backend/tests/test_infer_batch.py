@@ -37,7 +37,13 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(app_mod, "_extractor", Extractor())
     monkeypatch.setattr(app_mod, "InferenceEngine", Engine)
     monkeypatch.setattr(app_mod, "diag_event", lambda event, **data: events.append((event, data)))
-    monkeypatch.setattr(app_mod, "probe_artifacts", lambda *args: {"memory_exists": True, "index_exists": True})
+    def probe(*args):
+        result = {"memory_exists": True, "index_exists": True}
+        for kind in ("memory", "index", "calib"):
+            result[f"expected_{kind}_path"] = str(tmp_path / kind)
+        return result
+
+    monkeypatch.setattr(app_mod, "probe_artifacts", probe)
     monkeypatch.setattr(app_mod, "_get_patchcore_memory_cached",
                         lambda *args, model_key, **kwargs: (int(model_key[-1]), (1, 1), {}))
     monkeypatch.setattr(app_mod, "_get_calib_cached",

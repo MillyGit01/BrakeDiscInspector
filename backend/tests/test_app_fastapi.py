@@ -81,6 +81,37 @@ def _reset_backend_state(tmp_path, monkeypatch):
         app_mod._MEM_CACHE.clear()
     if hasattr(app_mod, "_CALIB_CACHE"):
         app_mod._CALIB_CACHE.clear()
+    app_mod._RESIDENT.clear()
+
+
+def test_resident_roi_tracks_replaced_or_deleted_artifacts(tmp_path, monkeypatch):
+    _reset_backend_state(tmp_path, monkeypatch)
+    paths = {kind: tmp_path / kind for kind in ("memory", "index", "calib")}
+    for path in paths.values():
+        path.write_text("1")
+    calls = []
+
+    def probe(*args):
+        calls.append(args)
+        result = {}
+        for kind, path in paths.items():
+            result[f"expected_{kind}_path"] = str(path)
+            result[f"resolved_{kind}_path"] = str(path) if path.exists() else None
+        return result
+
+    monkeypatch.setattr(app_mod, "probe_artifacts", probe)
+    monkeypatch.setattr(app_mod, "_get_patchcore_memory_cached", lambda *a, **k: (1, (1, 1), {}))
+    monkeypatch.setattr(app_mod, "_get_calib_cached", lambda *a, **k: (
+        {"threshold": int(paths["calib"].read_text())} if paths["calib"].exists() else None))
+    args = ("Inspection", "inspection-1", "recipe", "model")
+    assert app_mod._inspection_artifacts(*args)[2]["threshold"] == 1
+    assert app_mod._inspection_artifacts(*args)[2]["threshold"] == 1
+    assert len(calls) == 1
+    paths["calib"].write_text("12")
+    assert app_mod._inspection_artifacts(*args)[2]["threshold"] == 12
+    paths["calib"].unlink()
+    assert app_mod._inspection_artifacts(*args)[2] is None
+    assert len(calls) == 3
 
 
 def test_simultaneous_dataset_saves_keep_images_and_metadata(tmp_path):

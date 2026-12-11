@@ -4,6 +4,7 @@ import base64
 import json
 import re
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -16,6 +17,11 @@ from .utils import ensure_dir, load_json, save_json, utc_timestamp
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
 MemoryPayload = tuple[np.ndarray, tuple[int, int], dict[str, Any]]
+
+
+@lru_cache(maxsize=32)
+def _read_recipe_meta(path: Path, version: tuple[int, int, int]) -> dict[str, Any] | None:
+    return load_json(path, default=None)
 
 
 def _is_image_file(p: Path) -> bool:
@@ -111,9 +117,12 @@ class ModelStore:
 
     def load_recipe_meta(self, recipe_id: str | None) -> dict[str, Any] | None:
         path = self._recipe_meta_path(recipe_id, create=False)
-        if not path.exists():
+        try:
+            st = path.stat()
+        except FileNotFoundError:
             return None
-        return load_json(path, default=None)
+        meta = _read_recipe_meta(path, (st.st_ino, st.st_size, st.st_mtime_ns))
+        return dict(meta) if meta is not None else None
 
     def save_recipe_meta(self, recipe_id: str | None, meta: dict[str, Any]) -> Path:
         path = self._recipe_meta_path(recipe_id, create=True)

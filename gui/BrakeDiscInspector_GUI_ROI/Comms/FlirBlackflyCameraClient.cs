@@ -92,14 +92,18 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             }
         }
 
-        public async Task<CameraFrame> AcquireAsync(CancellationToken ct = default)
+        public Task<CameraFrame> AcquireAsync(CancellationToken ct = default) => AcquireAsync(false, ct);
+
+        public Task<CameraFrame> AcquireForInspectionAsync(CancellationToken ct) => AcquireAsync(true, ct);
+
+        private async Task<CameraFrame> AcquireAsync(bool inMemory, CancellationToken ct)
         {
             await _sync.WaitAsync(ct).ConfigureAwait(false);
             try
             {
                 ThrowIfDisposed();
                 EnsureConnected();
-                return await RunSdkWorkerAsync(() => AcquireCore(ct), ct).ConfigureAwait(false);
+                return await RunSdkWorkerAsync(() => AcquireCore(inMemory, ct), ct).ConfigureAwait(false);
             }
             finally
             {
@@ -178,7 +182,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             TrySetColorProcessing("HQ_LINEAR");
         }
 
-        private CameraFrame AcquireCore(CancellationToken ct)
+        private CameraFrame AcquireCore(bool inMemory, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             var timeoutMs = Math.Max(1, Config.TimeoutMs);
@@ -206,6 +210,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
                     convertedImage = ConvertToMono8(rawImage);
                     var outputPath = ResolveOutputPath(acquiredAt);
+                    if (inMemory && CopyMono8Frame(convertedImage) is { } pixels)
+                        return new CameraFrame(outputPath, acquiredAt, CameraProviders.FlirBlackfly, pixels);
                     Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
                     Invoke(convertedImage, "Save", outputPath);
                     GuiLog.Info($"[camera-flir] Acquired single frame dst='{outputPath}' serial='{_deviceSerial}'");
@@ -232,6 +238,21 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 _isAcquiring = false;
                 throw;
             }
+        }
+
+        internal static System.Windows.Media.Imaging.BitmapSource? CopyMono8Frame(object image)
+        {
+            if (TryGetProperty(image, "ManagedData") is not byte[] data) return null;
+            var width = Convert.ToInt32(TryGetProperty(image, "Width"));
+            var height = Convert.ToInt32(TryGetProperty(image, "Height"));
+            var stride = Convert.ToInt32(TryGetProperty(image, "Stride"));
+            if (stride == 0 && data.LongLength == (long)width * height) stride = width;
+            if (width <= 0 || height <= 0 || stride < width || data.LongLength < (long)stride * (height - 1) + width)
+                return null;
+            var pixels = System.Windows.Media.Imaging.BitmapSource.Create(width, height, 96, 96,
+                System.Windows.Media.PixelFormats.Gray8, null, data, stride);
+            pixels.Freeze();
+            return pixels;
         }
 
         private object ResolveCamera(object cameraList, int count)

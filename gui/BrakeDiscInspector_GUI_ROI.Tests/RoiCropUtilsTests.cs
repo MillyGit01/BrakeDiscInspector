@@ -98,6 +98,21 @@ public class RoiCropUtilsTests
         Assert.InRange(deltaY, 0, 0.51);
     }
 
+    [Theory]
+    [InlineData(396.778, 1214.06, -1.433)]
+    [InlineData(-21.0, 40.1, 27.123)]
+    [InlineData(3843.4, 2791.3, -95.267)]
+    public void RotatedWindowMatchesFullFrameAtEveryPixel(double x, double y, double angle)
+    {
+        using var source = new Mat(3000, 4000, MatType.CV_8UC3);
+        Cv2.Randu(source, Scalar.All(0), Scalar.All(255));
+        var info = new RoiCropInfo(RoiShape.Rectangle, x, y, 474, 339, x + 237, y + 169.5, 0, 0);
+        Assert.True(RoiCropUtils.TryGetRotatedCrop(source, info, angle, out var crop, out var rect));
+        using var actual = crop;
+        using var expected = BuildExpectedCrop(source, info, angle, rect);
+        Assert.Equal(0.0, Cv2.Norm(expected, actual, NormTypes.L1));
+    }
+
     private static Rect BuildCropRect(RoiCropInfo info, Size sourceSize)
     {
         int x = (int)Math.Floor(info.Left);

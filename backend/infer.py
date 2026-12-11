@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from .features import DinoV2Features
-from .patchcore import PatchCoreMemory
+from .patchcore import PatchCoreMemory, search_inspection_blocks
 from .roi_mask import build_mask
 from .utils import mm2_to_px2, percentile, px2_to_mm2
 
@@ -43,7 +43,9 @@ class InferenceEngine:
             area_mm2_thr: float = 1.0,
             threshold: float | None = None,
             score_percentile: int | None = None,
-            precomputed: tuple[np.ndarray, tuple[int, int]] | None = None) -> dict[str, Any]:
+            precomputed: tuple[np.ndarray, tuple[int, int]] | None = None,
+            precomputed_distances: np.ndarray | None = None,
+            search_single_in_blocks: bool = False) -> dict[str, Any]:
         """
         Ejecuta una pasada de inferencia.
 
@@ -79,7 +81,11 @@ class InferenceEngine:
                 raise ValueError(f"Token grid mismatch: got {got}, expected {exp}")
 
         # 2) Distancias kNN por parche (min-dist al coreset)
-        d = self.memory.knn_min_dist(emb)  # (N,)
+        d = precomputed_distances
+        if search_single_in_blocks:
+            d = search_inspection_blocks([(self.memory, emb)])[0]
+        if d is None:
+            d = self.memory.knn_min_dist(emb)
         t2 = time.perf_counter()
         heat = d.reshape(Ht, Wt).astype(np.float32)
 
@@ -166,5 +172,4 @@ class InferenceEngine:
 
 
 def contour_to_list(contour: np.ndarray) -> list[list[int]]:
-    pts = contour.reshape(-1, 2)
-    return [[int(x), int(y)] for x, y in pts]
+    return contour.reshape(-1, 2).astype(np.int32, copy=False).tolist()

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import numpy as np
@@ -8,6 +10,20 @@ try:
     import faiss
 except (ImportError, OSError, RuntimeError, ValueError):
     faiss = None
+
+
+def _init_search_worker() -> None:
+    # Each worker searches a different slice. Avoid an additional OpenMP team per slice.
+    faiss.omp_set_num_threads(1)
+
+
+_BLOCKS_PER_ROI = 4
+_SEARCH_POOL = ThreadPoolExecutor(max_workers=8, initializer=_init_search_worker, thread_name_prefix="patchcore")
+
+
+def _flat_l2_distances(index, normalized: np.ndarray) -> np.ndarray:
+    distances, _ = index.search(normalized, 1)
+    return np.sqrt(np.maximum(distances[:, 0], 0.0))
 
 
 def has_faiss() -> bool:
@@ -96,9 +112,32 @@ class PatchCoreMemory:
         if self.index is None and self.nn is None:
             raise RuntimeError("PatchCoreMemory not fitted: missing kNN index (FAISS/sklearn).")
         if self.index is not None:
-            D, _ = self.index.search(Q, 1)
-            return np.sqrt(np.maximum(D[:, 0], 0.0))
+            return _flat_l2_distances(self.index, Q)
         else:
             assert self.nn is not None
             d, _ = self.nn.kneighbors(Q, n_neighbors=1, return_distance=True)
             return d[:, 0]
+
+
+def search_inspection_blocks(queries: Sequence[tuple[PatchCoreMemory, np.ndarray]]) -> list[np.ndarray | None]:
+    """Queue all eligible CPU searches before waiting. None selects the original search for that ROI."""
+    pending = []
+    try:
+        for memory, query in queries:
+            # Keep short or irregular grids on their existing FAISS kernel. Equal 64-row-aligned
+            # blocks avoid changing BLAS tail handling on the inspection grids validated here.
+            if (faiss is None or not isinstance(memory, PatchCoreMemory)
+                    or type(memory.index) is not faiss.IndexFlatL2 or memory._faiss_gpu_res is not None
+                    or len(query) == 0 or len(query) % (_BLOCKS_PER_ROI * 64)):
+                pending.append([])
+                continue
+            normalized = l2_normalize(query.astype(np.float32, copy=False))
+            blocks = []
+            pending.append(blocks)
+            for block in np.split(normalized, _BLOCKS_PER_ROI):
+                blocks.append(_SEARCH_POOL.submit(_flat_l2_distances, memory.index, block))
+        return [np.concatenate([job.result() for job in blocks]) if blocks else None for blocks in pending]
+    finally:
+        for blocks in pending:
+            for job in blocks:
+                job.cancel()

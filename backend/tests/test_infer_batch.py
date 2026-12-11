@@ -1,4 +1,5 @@
 import json
+import threading
 
 import numpy as np
 import pytest
@@ -78,6 +79,41 @@ def test_batch_matches_individual_with_shared_forward_and_distinct_models(api):
     assert [r["roi_id"] for r in per_roi] == [s["roi_id"] for s in specs]
     assert all(r["batch_request_id"] == result.json()["request_id"] for r in per_roi)
     assert sum(event == "infer_batch.response" for event, _ in events) == 1
+
+
+@pytest.mark.parametrize("threshold, expected_status", [(100.0, 200), (None, 400)])
+def test_resident_batch_overlaps_forward_but_uses_current_calibration(api, monkeypatch, threshold, expected_status):
+    client, _, events = api
+    roi = "model-1"
+    key = app_mod._cache_key("recipe-a", roi, "Inspection", roi)
+    monkeypatch.setitem(app_mod._RESIDENT, key, object())
+    monkeypatch.setattr(app_mod, "_GPU_NAME", "NVIDIA T600")
+    started = threading.Event()
+    validated = threading.Event()
+    extract = app_mod._extractor.extract_batch
+
+    def slow_forward(images):
+        started.set()
+        assert validated.wait(3)
+        return extract(images)
+
+    def verify(*_args):
+        assert started.wait(3)
+        validated.set()
+        return ({"index_exists": True, "memory_exists": True}, (1, (1, 1), {}), {"threshold": threshold})
+
+    monkeypatch.setattr(app_mod._extractor, "extract_batch", slow_forward)
+    monkeypatch.setattr(app_mod, "_inspection_artifacts", verify)
+    specs = [{"roi_id": roi, "shape": {"offset": 1}}]
+    result = client.post("/infer_batch", data={"role_id": "Inspection", "recipe_id": "recipe-a",
+                         "mm_per_px": "0.2", "items": json.dumps(specs)},
+                         files=[("images", ("roi.png", _png_bytes(), "image/png"))])
+    assert result.status_code == expected_status, result.text
+    if threshold is None:
+        assert result.json()["error"] == "calibration_missing"
+        assert not any(event == "infer.response" for event, _ in events)
+    else:
+        assert result.json()["results"][0]["threshold"] == threshold
 
 
 def test_bad_batch_reports_error_and_allows_sequential_retry(api, monkeypatch):

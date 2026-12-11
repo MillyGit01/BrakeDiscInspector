@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import numbers
@@ -14,7 +15,8 @@ import traceback
 import uuid
 from collections import OrderedDict
 from collections.abc import Sequence
-from contextlib import asynccontextmanager
+from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -50,8 +52,9 @@ if __package__ in (None, ""):
         reset_request_id,
     )  # type: ignore[no-redef]
     from backend.features import DinoV2Features  # type: ignore[no-redef]
+    from backend.gpu_standby import InspectionGpuStandby
     from backend.infer import InferenceEngine  # type: ignore[no-redef]
-    from backend.patchcore import PatchCoreMemory, has_faiss  # type: ignore[no-redef]
+    from backend.patchcore import PatchCoreMemory, has_faiss, search_inspection_blocks  # type: ignore[no-redef]
     from backend.storage import ModelStore  # type: ignore[no-redef]
     from backend.utils import base64_from_bytes, ensure_dir, utc_timestamp  # type: ignore[no-redef]
 else:
@@ -64,8 +67,9 @@ else:
         reset_request_id,
     )
     from .features import DinoV2Features
+    from .gpu_standby import InspectionGpuStandby
     from .infer import InferenceEngine
-    from .patchcore import PatchCoreMemory, has_faiss
+    from .patchcore import PatchCoreMemory, has_faiss, search_inspection_blocks
     from .storage import ModelStore
     from .utils import base64_from_bytes, ensure_dir, utc_timestamp
 
@@ -137,8 +141,18 @@ async def _lifespan(_app: FastAPI):
     if _GPU_NAME and not _USE_AMP:
         # Initialise kernels for a pair of ROIs without consulting production images.
         warm = np.zeros((_FEATURE_INPUT_SIZE, _FEATURE_INPUT_SIZE, 3), dtype=np.uint8)
-        _extractor.extract_batch([warm, warm])
-    yield
+        _BATCH_ENCODER.submit(_extractor.extract_batch, [warm, warm]).result()
+    standby = None
+    if "T600" in _GPU_NAME.upper().split() and _env_bool("BDI_T600_STANDBY", True):
+        standby = InspectionGpuStandby()
+        standby.start()
+    _app.state.gpu_standby = standby
+    try:
+        yield
+    finally:
+        _app.state.gpu_standby = None
+        if standby is not None:
+            standby.close()
 
 
 app = FastAPI(title="Anomaly Backend (PatchCore + DINOv2)", lifespan=_lifespan)
@@ -530,8 +544,10 @@ async def diag_http_middleware(request: Request, call_next):
     request_id = request.headers.get("X-Request-Id") or str(uuid.uuid4())
     request.state.request_id = request_id
     token = bind_request_id(request_id)
+    standby = getattr(request.app.state, "gpu_standby", None)
     try:
-        response = await call_next(request)
+        with standby.foreground() if standby is not None and request.method == "POST" else nullcontext():
+            response = await call_next(request)
     except Exception:
         elapsed_ms = int(1000 * (time.time() - start))
         recipe_id = getattr(request.state, "recipe_id", None)
@@ -691,6 +707,8 @@ class _ResidentRoi:
 
 
 _RESIDENT: OrderedDict[str, _ResidentRoi] = OrderedDict()
+# One GPU forward at a time. This worker also owns the CUDA handles used at warm-up.
+_BATCH_ENCODER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="dino-batch")
 
 
 def _artifact_stamps(paths):
@@ -940,14 +958,15 @@ def _read_image_file(file: UploadFile) -> np.ndarray:
     return img
 
 
-def _read_image_file_with_len(file: UploadFile) -> tuple[np.ndarray, int]:
+def _read_image_file_with_len(file: UploadFile) -> tuple[np.ndarray, int, float]:
+    started = time.perf_counter()
     data = file.file.read()
     data_len = len(data)
     img_array = np.frombuffer(data, dtype=np.uint8)
     img = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
     if img is None:
         raise ValueError("No se pudo decodificar la imagen")
-    return img, data_len
+    return img, data_len, (time.perf_counter() - started) * 1000
 
 
 def _read_image_path(path: Path) -> np.ndarray:
@@ -1133,6 +1152,10 @@ def health(request: Request):
         "request_id": request_id,
         "recipe_id": recipe_id,
     }
+    standby = getattr(request.app.state, "gpu_standby", None)
+    if standby is not None and request.headers.get("X-Recipe-Id"):
+        standby.renew()
+    resp["gpu_standby"] = standby.status if standby is not None else "disabled"
     if not cuda_available:
         resp["reason"] = "cuda_not_available"
     return resp
@@ -1533,11 +1556,11 @@ class _PreparedInfer:
 
 
 def _prepare_infer(
-    image: UploadFile, role_id: str, roi_id: str, model_key_effective: str,
+    decoded: tuple[np.ndarray, int, float], role_id: str, roi_id: str, model_key_effective: str,
     recipe_resolved: str, request_id: str, mm_per_px: float, shape_obj: dict[str, Any] | None,
 ) -> _PreparedInfer | JSONResponse:
     started = time.perf_counter()
-    img, image_len = _read_image_file_with_len(image)
+    img, image_len, decode_ms = decoded
     probe, cached, calib = _inspection_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
     thr = calib.get("threshold") if calib else None
     faiss_available = has_faiss()
@@ -1655,20 +1678,21 @@ def _prepare_infer(
         image=img, engine=engine, token_shape=token_shape_expected, memory_grid=token_hw_mem,
         shape=shape_obj, threshold=float(thr), area_threshold=float(area_mm2_thr), percentile=int(p_score),
         request_id=request_id, recipe_id=recipe_resolved, role_id=role_id, roi_id=roi_id,
-        model_key=model_key_effective, prepare_ms=(time.perf_counter() - started) * 1000,
+        model_key=model_key_effective, prepare_ms=decode_ms + (time.perf_counter() - started) * 1000,
     )
 
 
 def _evaluate_infer(
     item: _PreparedInfer, include_heatmap: bool | None,
     precomputed: tuple[np.ndarray, tuple[int, int]] | None = None,
+    distances: np.ndarray | None = None,
 ) -> tuple[dict, dict] | JSONResponse:
     started = time.perf_counter()
     try:
         res = item.engine.run(
             item.image, token_shape_expected=item.token_shape, shape=item.shape,
             threshold=item.threshold, area_mm2_thr=item.area_threshold, score_percentile=item.percentile,
-            precomputed=precomputed,
+            precomputed=precomputed, precomputed_distances=distances, search_single_in_blocks=precomputed is None,
         )
     except ValueError as exc:
         return JSONResponse(status_code=400, content={
@@ -1734,6 +1758,9 @@ def _evaluate_infer(
         "threshold": item.threshold, "decision": decision, "timings_ms": res.get("timings_ms"),
         "elapsed_ms": int(item.prepare_ms + (time.perf_counter() - started) * 1000),
     }
+    if heatmap_png_b64 is not None:
+        diagnostic["heatmap_pixels_sha256"] = hashlib.sha256(heat_u8.tobytes()).hexdigest()
+        diagnostic["heatmap_shape"] = list(heat_u8.shape)
     return response, diagnostic
 
 
@@ -1766,7 +1793,7 @@ def infer(
         t0 = time.time()
 
         prepared = _prepare_infer(
-            image, role_id, roi_id, model_key_effective, recipe_resolved, request_id,
+            _read_image_file_with_len(image), role_id, roi_id, model_key_effective, recipe_resolved, request_id,
             mm_per_px, json.loads(shape) if shape else None,
         )
         if isinstance(prepared, JSONResponse):
@@ -1793,6 +1820,12 @@ def infer(
         return JSONResponse(status_code=500, content={"error": str(e), "request_id": request_id2, "recipe_id": recipe_id2})
 
 
+def _encode_group(pixels):
+    started = time.perf_counter()
+    embeddings = _extractor.extract_batch(pixels)
+    return embeddings, started, time.perf_counter()
+
+
 @app.post("/infer_batch")
 def infer_batch(
     request: Request,
@@ -1814,8 +1847,8 @@ def infer_batch(
     if not isinstance(specs, list) or not 1 <= len(images) == len(specs) <= 4:
         raise HTTPException(422, "provide 1 to 4 images, each with a matching item")
     _ensure_recipe_mm_per_px(request_id, recipe, mm_per_px)
-    prepared = []
-    for index, (spec, image) in enumerate(zip(specs, images)):
+    slots = []
+    for index, spec in enumerate(specs):
         if not isinstance(spec, dict) or not isinstance(spec.get("roi_id"), str) or not spec["roi_id"].strip():
             raise HTTPException(422, f"invalid roi_id at index {index}")
         roi_id = spec["roi_id"]
@@ -1828,29 +1861,63 @@ def infer_batch(
                 raise HTTPException(422, f"invalid shape JSON for {roi_id}") from exc
         if (shape is not None and not isinstance(shape, dict)) or not isinstance(model_key, str):
             raise HTTPException(422, f"invalid shape or model_key for {roi_id}")
-        part = _prepare_infer(image, role_id, roi_id, model_key, recipe, f"{request_id}:{index}", mm_per_px, shape)
-        if isinstance(part, JSONResponse):
-            return part
-        prepared.append(part)
+        slots.append((roi_id, model_key, shape))
 
     results = []
     diagnostics = []
     shared_encode_ms = 0.0
-    for begin in range(0, len(prepared), 2):
-        pair = prepared[begin:begin + 2]
+    shared_search_ms = 0.0
+    blocked_rois = 0
+    decode_ms = prepare_ms = overlap_ms = 0.0
+    for begin in range(0, len(slots), 2):
+        group = slots[begin:begin + 2]
         start = time.perf_counter()
+        decoded = [_read_image_file_with_len(image) for image in images[begin:begin + len(group)]]
+        pixels = [item[0] for item in decoded]
+        decode_ms += (time.perf_counter() - start) * 1000
+        # A resident entry is only a scheduling hint. _prepare_infer always checks the
+        # files again and supplies the current model, calibration and threshold.
+        with _CACHE_LOCK:
+            resident = all(_cache_key(recipe, key, role_id, roi) in _RESIDENT for roi, key, _ in group)
+        future = _BATCH_ENCODER.submit(_encode_group, pixels) if resident and _GPU_NAME else None
+        pair = []
+        prepare_start = time.perf_counter()
         try:
-            embeddings = _extractor.extract_batch([part.image for part in pair])
+            for offset, (roi, key, shape) in enumerate(group):
+                part = _prepare_infer(decoded[offset], role_id, roi, key, recipe, f"{request_id}:{begin + offset}",
+                                      mm_per_px, shape)
+                if isinstance(part, JSONResponse):
+                    return part
+                pair.append(part)
+        finally:
+            prepare_end = time.perf_counter()
+            # A failed validation must not leave a queued forward running after this request.
+            if future is not None and len(pair) != len(group) and not future.cancel():
+                wait([future])
+        prepare_ms += (prepare_end - prepare_start) * 1000
+        try:
+            if future is None:
+                embeddings, encode_start, encode_end = _encode_group(pixels)
+            else:
+                embeddings, encode_start, encode_end = future.result()
+                overlap_ms += max(0.0, min(prepare_end, encode_end) - max(prepare_start, encode_start)) * 1000
         except RuntimeError as exc:
             if isinstance(exc, getattr(torch.cuda, "OutOfMemoryError", ())) or "cuda out of memory" in str(exc).lower():
                 diag_event("infer_batch.out_of_memory", request_id=request_id, recipe_id=recipe, count=len(pair))
                 raise HTTPException(503, "batch_cuda_out_of_memory: retry /infer individually") from exc
             raise
-        shared_encode_ms += (time.perf_counter() - start) * 1000
+        shared_encode_ms += (encode_end - encode_start) * 1000
         if len(embeddings) != len(pair):
             raise RuntimeError("extract_batch returned an unexpected number of ROI embeddings")
-        for part, embedding in zip(pair, embeddings):
-            outcome = _evaluate_infer(part, include_heatmap, precomputed=embedding)
+        search_start = time.perf_counter()
+        distances = search_inspection_blocks([
+            (part.engine.memory, embedding[0]) for part, embedding in zip(pair, embeddings, strict=True)
+        ])
+        if any(result is not None for result in distances):
+            shared_search_ms += (time.perf_counter() - search_start) * 1000
+            blocked_rois += sum(result is not None for result in distances)
+        for part, embedding, result in zip(pair, embeddings, distances, strict=True):
+            outcome = _evaluate_infer(part, include_heatmap, precomputed=embedding, distances=result)
             if isinstance(outcome, JSONResponse):
                 return outcome
             response, diagnostic = outcome
@@ -1861,8 +1928,11 @@ def infer_batch(
     diag_event(
         "infer_batch.response", request_id=request_id, recipe_id=recipe,
         count=len(results), shared_encode_ms=round(shared_encode_ms, 3),
+        shared_search_ms=round(shared_search_ms, 3), blocked_rois=blocked_rois,
+        decode_ms=round(decode_ms, 3), prepare_ms=round(prepare_ms, 3), prepare_encode_overlap_ms=round(overlap_ms, 3),
     )
-    return {"results": results, "request_id": request_id, "recipe_id": recipe}
+    # The result already contains JSON-native values, including the contour coordinates.
+    return JSONResponse({"results": results, "request_id": request_id, "recipe_id": recipe})
 
 
 @app.post("/infer_dataset")

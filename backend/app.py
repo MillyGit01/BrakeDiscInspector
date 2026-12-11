@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import numbers
@@ -1456,6 +1457,232 @@ async def calibrate_ng(payload: dict[str, Any], request: Request):
         return JSONResponse(status_code=500, content={"error": str(e), "request_id": request_id2, "recipe_id": recipe_id2})
 
 
+@dataclass
+class _PreparedInfer:
+    image: np.ndarray
+    engine: InferenceEngine
+    token_shape: tuple[int, int] | None
+    memory_grid: tuple[int, int]
+    shape: dict[str, Any] | None
+    threshold: float
+    area_threshold: float
+    percentile: int
+    request_id: str
+    recipe_id: str
+    role_id: str
+    roi_id: str
+    model_key: str
+    prepare_ms: float
+
+
+def _prepare_infer(
+    image: UploadFile, role_id: str, roi_id: str, model_key_effective: str,
+    recipe_resolved: str, request_id: str, mm_per_px: float, shape_obj: dict[str, Any] | None,
+) -> _PreparedInfer | JSONResponse:
+    started = time.perf_counter()
+    img, image_len = _read_image_file_with_len(image)
+    probe = probe_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
+    calib = _get_calib_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
+    thr = calib.get("threshold") if calib else None
+    faiss_available = has_faiss()
+    has_fit_ok = bool(probe["memory_exists"] and (probe["index_exists"] or not faiss_available))
+    diag_event(
+        "infer.request",
+        request_id=request_id,
+        role_id=role_id,
+        roi_id=roi_id,
+        recipe_id=recipe_resolved,
+        model_key=model_key_effective,
+        image_shape=list(img.shape),
+        image_bytes_len=int(image_len),
+        mm_per_px=float(mm_per_px),
+        threshold=(float(thr) if thr is not None else None),
+        has_fit_ok=has_fit_ok,
+        fit_ok_rule="memory_exists && (index_exists || !faiss_available)",
+        faiss_available=faiss_available,
+        shape_present=bool(shape_obj),
+    )
+    diag_event(
+        "infer.probe",
+        request_id=request_id,
+        **probe,
+    )
+
+    # 2) Cargar memoria/coreset (cacheado por worker)
+    cached = _get_patchcore_memory_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
+    if cached is None or not has_fit_ok:
+        expected_path = Path(probe["expected_memory_path"])
+        expected_dir = expected_path.parent
+        dir_listing: list[str] = []
+        list_error = None
+        if expected_dir.exists():
+            try:
+                dir_listing = sorted([p.name for p in expected_dir.iterdir()])[:20]
+            except OSError as exc:
+                dir_listing = []
+                list_error = str(exc)
+        dataset_info = _dataset_summary(role_id, roi_id, recipe_id=recipe_resolved)
+        diag_payload = {
+            "request_id": request_id,
+            "recipe_id": recipe_resolved,
+            "role_id": role_id,
+            "roi_id": roi_id,
+            "model_key": model_key_effective,
+            "expected_memory_path": str(expected_path),
+            "resolved_memory_path": probe.get("resolved_memory_path"),
+            "memory_exists": bool(probe.get("memory_exists")),
+            "index_exists": bool(probe.get("index_exists")),
+            "faiss_available": faiss_available,
+            "expected_dir": str(expected_dir),
+            "dir_listing": dir_listing,
+            "list_error": list_error,
+            "roi_index_guess": _roi_index_guess(roi_id),
+            "dataset_base": dataset_info["dataset_base"],
+            "dataset_ok_count": dataset_info["dataset_ok_count"],
+            "dataset_ng_count": dataset_info["dataset_ng_count"],
+            "dataset_classes": dataset_info["dataset_classes"],
+            "hint": "call fit_ok",
+        }
+        if dataset_info["dataset_ok_count"] < 10:
+            diag_payload["reason"] = "insufficient_ok_samples"
+        if not probe.get("memory_exists"):
+            diag_payload["why_not_fitted"] = "memory_missing"
+        elif faiss_available and not probe.get("index_exists"):
+            diag_payload["why_not_fitted"] = "index_missing"
+        diag_event("infer.not_fitted", **diag_payload)
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "Memoria no encontrada. Ejecuta /fit_ok antes de /infer.",
+                "request_id": request_id,
+                "recipe_id": recipe_resolved,
+            },
+        )
+    mem, token_hw_mem, metadata = cached
+
+    # 3) CalibraciÃ³n (obligatoria, tambiÃ©n cacheada)
+    calib = calib or _get_calib_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
+    thr = calib.get("threshold") if calib else None
+    area_mm2_thr = calib.get("area_mm2_thr", SETTINGS.get("inference", {}).get("area_mm2_thr", 1.0)) if calib else SETTINGS.get("inference", {}).get("area_mm2_thr", 1.0)
+    p_score = calib.get("score_percentile", SETTINGS.get("inference", {}).get("score_percentile", 99)) if calib else SETTINGS.get("inference", {}).get("score_percentile", 99)
+    if thr is None or float(thr) <= 0:
+        diag_event(
+            "infer.calibration_missing",
+            request_id=request_id,
+            role_id=role_id,
+            roi_id=roi_id,
+            recipe_id=recipe_resolved,
+            model_key=model_key_effective,
+        )
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "calibration_missing",
+                "request_id": request_id,
+                "recipe_id": recipe_resolved,
+            },
+        )
+
+    # 5) Inferencia (1 sola extracciÃ³n DINO por request)
+    engine = InferenceEngine(
+        _extractor,
+        mem,
+        token_hw_mem,
+        mm_per_px=float(mm_per_px),
+        memory_metadata=metadata,
+    )
+
+    token_shape_expected: tuple[int, int] | None = None
+    token_hw_source = getattr(mem, "token_hw", None) or token_hw_mem
+    if token_hw_source is not None:
+        token_shape_expected = (int(token_hw_source[0]), int(token_hw_source[1]))
+
+    return _PreparedInfer(
+        image=img, engine=engine, token_shape=token_shape_expected, memory_grid=token_hw_mem,
+        shape=shape_obj, threshold=float(thr), area_threshold=float(area_mm2_thr), percentile=int(p_score),
+        request_id=request_id, recipe_id=recipe_resolved, role_id=role_id, roi_id=roi_id,
+        model_key=model_key_effective, prepare_ms=(time.perf_counter() - started) * 1000,
+    )
+
+
+def _evaluate_infer(
+    item: _PreparedInfer, include_heatmap: bool | None,
+    precomputed: tuple[np.ndarray, tuple[int, int]] | None = None,
+) -> tuple[dict, dict] | JSONResponse:
+    started = time.perf_counter()
+    try:
+        res = item.engine.run(
+            item.image, token_shape_expected=item.token_shape, shape=item.shape,
+            threshold=item.threshold, area_mm2_thr=item.area_threshold, score_percentile=item.percentile,
+            precomputed=precomputed,
+        )
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={
+            "error": str(exc), "request_id": item.request_id, "recipe_id": item.recipe_id,
+        })
+
+    score = float(res.get("score", 0.0))
+    heat_u8 = res.get("heatmap_u8", None)
+    regions = res.get("regions", []) or []
+    token_shape_out = res.get("token_shape", [int(item.memory_grid[0]), int(item.memory_grid[1])])
+
+    decision = "ng" if float(score) >= item.threshold else "ok"
+    should_include_heatmap = include_heatmap if include_heatmap is not None else decision == "ng"
+
+    # 6) Heatmap -> PNG base64 (solo si se va a devolver)
+    heatmap_png_b64 = None
+    if should_include_heatmap and heat_u8 is not None:
+        heat_u8 = np.asarray(heat_u8, dtype=np.uint8)
+        try:
+            ok, buf = cv2.imencode(".png", heat_u8)
+            if ok:
+                heatmap_png_b64 = base64.b64encode(buf.tobytes()).decode("ascii")
+        except (cv2.error, TypeError, ValueError):
+            # PIL fallback (evita dependencias GL en algunos entornos)
+            import io
+
+            from PIL import Image
+            im = Image.fromarray(heat_u8)
+            bio = io.BytesIO()
+            im.save(bio, format="PNG")
+            heatmap_png_b64 = base64.b64encode(bio.getvalue()).decode("ascii")
+
+    # 7) Normalizar regiones (solo para visualizaciÃ³n)
+    normalized_regions = []
+    for r in regions:
+        if isinstance(r, dict):
+            region = dict(r)
+            bbox = region.get("bbox")
+            if bbox and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+                region.setdefault("x", float(bbox[0]))
+                region.setdefault("y", float(bbox[1]))
+                region.setdefault("w", float(bbox[2]))
+                region.setdefault("h", float(bbox[3]))
+            elif {"x", "y", "w", "h"}.issubset(region.keys()):
+                region["bbox"] = [region.get("x"), region.get("y"), region.get("w"), region.get("h")]
+            normalized_regions.append(region)
+        else:
+            normalized_regions.append(r)
+
+    response = {
+        "score": float(score),
+        "threshold": item.threshold,
+        "token_shape": [int(token_shape_out[0]), int(token_shape_out[1])],
+        "heatmap_png_base64": heatmap_png_b64,
+        "regions": normalized_regions,
+        "request_id": item.request_id,
+        "recipe_id": item.recipe_id,
+        "decision": decision,
+    }
+    diagnostic = {
+        "request_id": item.request_id, "role_id": item.role_id, "roi_id": item.roi_id,
+        "recipe_id": item.recipe_id, "model_key": item.model_key, "score": score,
+        "threshold": item.threshold, "decision": decision, "timings_ms": res.get("timings_ms"),
+        "elapsed_ms": int(item.prepare_ms + (time.perf_counter() - started) * 1000),
+    }
+    return response, diagnostic
+
+
 @app.post("/infer")
 def infer(
     request: Request,
@@ -1484,214 +1711,18 @@ def infer(
         _ensure_recipe_mm_per_px(request_id, recipe_resolved, mm_per_px)
         t0 = time.time()
 
-        import base64
-        import json
-
-        # 1) Imagen ROI canÃ³nica
-        img, image_len = _read_image_file_with_len(image)
-        probe = probe_artifacts(role_id, roi_id, recipe_resolved, model_key_effective)
-        calib = _get_calib_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
-        thr = calib.get("threshold") if calib else None
-        faiss_available = has_faiss()
-        has_fit_ok = bool(probe["memory_exists"] and (probe["index_exists"] or not faiss_available))
-        diag_event(
-            "infer.request",
-            request_id=request_id,
-            role_id=role_id,
-            roi_id=roi_id,
-            recipe_id=recipe_resolved,
-            model_key=model_key_effective,
-            image_shape=list(img.shape),
-            image_bytes_len=int(image_len),
-            mm_per_px=float(mm_per_px),
-            threshold=(float(thr) if thr is not None else None),
-            has_fit_ok=has_fit_ok,
-            fit_ok_rule="memory_exists && (index_exists || !faiss_available)",
-            faiss_available=faiss_available,
-            shape_present=bool(shape),
+        prepared = _prepare_infer(
+            image, role_id, roi_id, model_key_effective, recipe_resolved, request_id,
+            mm_per_px, json.loads(shape) if shape else None,
         )
-        diag_event(
-            "infer.probe",
-            request_id=request_id,
-            **probe,
-        )
-
-        # 2) Cargar memoria/coreset (cacheado por worker)
-        cached = _get_patchcore_memory_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
-        if cached is None or not has_fit_ok:
-            expected_path = Path(probe["expected_memory_path"])
-            expected_dir = expected_path.parent
-            dir_listing: list[str] = []
-            list_error = None
-            if expected_dir.exists():
-                try:
-                    dir_listing = sorted([p.name for p in expected_dir.iterdir()])[:20]
-                except OSError as exc:
-                    dir_listing = []
-                    list_error = str(exc)
-            dataset_info = _dataset_summary(role_id, roi_id, recipe_id=recipe_resolved)
-            diag_payload = {
-                "request_id": request_id,
-                "recipe_id": recipe_resolved,
-                "role_id": role_id,
-                "roi_id": roi_id,
-                "model_key": model_key_effective,
-                "expected_memory_path": str(expected_path),
-                "resolved_memory_path": probe.get("resolved_memory_path"),
-                "memory_exists": bool(probe.get("memory_exists")),
-                "index_exists": bool(probe.get("index_exists")),
-                "faiss_available": faiss_available,
-                "expected_dir": str(expected_dir),
-                "dir_listing": dir_listing,
-                "list_error": list_error,
-                "roi_index_guess": _roi_index_guess(roi_id),
-                "dataset_base": dataset_info["dataset_base"],
-                "dataset_ok_count": dataset_info["dataset_ok_count"],
-                "dataset_ng_count": dataset_info["dataset_ng_count"],
-                "dataset_classes": dataset_info["dataset_classes"],
-                "hint": "call fit_ok",
-            }
-            if dataset_info["dataset_ok_count"] < 10:
-                diag_payload["reason"] = "insufficient_ok_samples"
-            if not probe.get("memory_exists"):
-                diag_payload["why_not_fitted"] = "memory_missing"
-            elif faiss_available and not probe.get("index_exists"):
-                diag_payload["why_not_fitted"] = "index_missing"
-            diag_event("infer.not_fitted", **diag_payload)
-            return JSONResponse(
-                status_code=400,
-                content={
-                    "error": "Memoria no encontrada. Ejecuta /fit_ok antes de /infer.",
-                    "request_id": request_id,
-                    "recipe_id": recipe_resolved,
-                },
-            )
-        mem, token_hw_mem, metadata = cached
-
-        # 3) CalibraciÃ³n (obligatoria, tambiÃ©n cacheada)
-        calib = calib or _get_calib_cached(role_id, roi_id, recipe_id=recipe_resolved, model_key=model_key_effective)
-        thr = calib.get("threshold") if calib else None
-        area_mm2_thr = calib.get("area_mm2_thr", SETTINGS.get("inference", {}).get("area_mm2_thr", 1.0)) if calib else SETTINGS.get("inference", {}).get("area_mm2_thr", 1.0)
-        p_score = calib.get("score_percentile", SETTINGS.get("inference", {}).get("score_percentile", 99)) if calib else SETTINGS.get("inference", {}).get("score_percentile", 99)
-        if thr is None or float(thr) <= 0:
-            diag_event(
-                "infer.calibration_missing",
-                request_id=request_id,
-                role_id=role_id,
-                roi_id=roi_id,
-                recipe_id=recipe_resolved,
-                model_key=model_key_effective,
-            )
-            return JSONResponse(
-                status_code=400,
-                content={
-                    "error": "calibration_missing",
-                    "request_id": request_id,
-                    "recipe_id": recipe_resolved,
-                },
-            )
-
-        # 4) Shape/mÃ¡scara (opcional)
-        shape_obj = json.loads(shape) if shape else None
-
-        # 5) Inferencia (1 sola extracciÃ³n DINO por request)
-        engine = InferenceEngine(
-            _extractor,
-            mem,
-            token_hw_mem,
-            mm_per_px=float(mm_per_px),
-            memory_metadata=metadata,
-        )
-
-        token_shape_expected: tuple[int, int] | None = None
-        token_hw_source = getattr(mem, "token_hw", None) or token_hw_mem
-        if token_hw_source is not None:
-            token_shape_expected = (int(token_hw_source[0]), int(token_hw_source[1]))
-
-        try:
-            res = engine.run(
-                img,
-                token_shape_expected=token_shape_expected,
-                shape=shape_obj,
-                threshold=thr,
-                area_mm2_thr=float(area_mm2_thr),
-                score_percentile=int(p_score),
-            )
-        except ValueError as ve:
-            # Token grid mismatch u otras validaciones de entrada
-            return JSONResponse(
-                status_code=400,
-                content={"error": str(ve), "request_id": request_id, "recipe_id": recipe_resolved},
-            )
-
-        score = float(res.get("score", 0.0))
-        heat_u8 = res.get("heatmap_u8", None)
-        regions = res.get("regions", []) or []
-        token_shape_out = res.get("token_shape", [int(token_hw_mem[0]), int(token_hw_mem[1])])
-
-        decision = "ng" if float(score) >= float(thr) else "ok"
-        should_include_heatmap = include_heatmap if include_heatmap is not None else decision == "ng"
-
-        # 6) Heatmap -> PNG base64 (solo si se va a devolver)
-        heatmap_png_b64 = None
-        if should_include_heatmap and heat_u8 is not None:
-            heat_u8 = np.asarray(heat_u8, dtype=np.uint8)
-            try:
-                ok, buf = cv2.imencode(".png", heat_u8)
-                if ok:
-                    heatmap_png_b64 = base64.b64encode(buf.tobytes()).decode("ascii")
-            except (cv2.error, TypeError, ValueError):
-                # PIL fallback (evita dependencias GL en algunos entornos)
-                import io
-
-                from PIL import Image
-                im = Image.fromarray(heat_u8)
-                bio = io.BytesIO()
-                im.save(bio, format="PNG")
-                heatmap_png_b64 = base64.b64encode(bio.getvalue()).decode("ascii")
-
-        # 7) Normalizar regiones (solo para visualizaciÃ³n)
-        normalized_regions = []
-        for r in regions:
-            if isinstance(r, dict):
-                region = dict(r)
-                bbox = region.get("bbox")
-                if bbox and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
-                    region.setdefault("x", float(bbox[0]))
-                    region.setdefault("y", float(bbox[1]))
-                    region.setdefault("w", float(bbox[2]))
-                    region.setdefault("h", float(bbox[3]))
-                elif {"x", "y", "w", "h"}.issubset(region.keys()):
-                    region["bbox"] = [region.get("x"), region.get("y"), region.get("w"), region.get("h")]
-                normalized_regions.append(region)
-            else:
-                normalized_regions.append(r)
-
-        response = {
-            "score": float(score),
-            "threshold": (float(thr) if thr is not None else None),
-            "token_shape": [int(token_shape_out[0]), int(token_shape_out[1])],
-            "heatmap_png_base64": heatmap_png_b64,
-            "regions": normalized_regions,
-            "request_id": request_id,
-            "recipe_id": recipe_resolved,
-            "decision": decision,
-        }
-        diag_event(
-            "infer.response",
-            request_id=request_id,
-            role_id=role_id,
-            roi_id=roi_id,
-            recipe_id=recipe_resolved,
-            model_key=model_key_effective,
-            elapsed_ms=int(1000 * (time.time() - t0)),
-            score=float(score),
-            threshold=(float(thr) if thr is not None else None),
-            decision=decision,
-            timings_ms=res.get("timings_ms"),
-        )
+        if isinstance(prepared, JSONResponse):
+            return prepared
+        outcome = _evaluate_infer(prepared, include_heatmap)
+        if isinstance(outcome, JSONResponse):
+            return outcome
+        response, diagnostic = outcome
+        diag_event("infer.response", **diagnostic)
         return response
-
     except HTTPException:
         raise
     except Exception as e:
@@ -1706,6 +1737,78 @@ def infer(
             elapsed_ms=int(1000 * (time.time() - t0)) if t0 is not None else None,
         )
         return JSONResponse(status_code=500, content={"error": str(e), "request_id": request_id2, "recipe_id": recipe_id2})
+
+
+@app.post("/infer_batch")
+def infer_batch(
+    request: Request,
+    role_id: Annotated[str, Form()],
+    mm_per_px: Annotated[float, Form()],
+    items: Annotated[str, Form()],
+    images: Annotated[list[UploadFile], File()],
+    include_heatmap: Annotated[bool | None, Form()] = None,
+    recipe_id: Annotated[str | None, Form()] = None,
+):
+    """Run the canonical ROI crops of one image through DINO in pairs, preserving their order."""
+    request_id, recipe = _resolve_request_context(request, recipe_id)
+    _attach_request_context(request, request_id=request_id, recipe_id=recipe, role_id=role_id)
+    mm_per_px = _validate_mm_per_px(mm_per_px)
+    try:
+        specs = json.loads(items)
+    except ValueError as exc:
+        raise HTTPException(422, "items must be a JSON array") from exc
+    if not isinstance(specs, list) or not 1 <= len(images) == len(specs) <= 4:
+        raise HTTPException(422, "provide 1 to 4 images, each with a matching item")
+    _ensure_recipe_mm_per_px(request_id, recipe, mm_per_px)
+    prepared = []
+    for index, (spec, image) in enumerate(zip(specs, images)):
+        if not isinstance(spec, dict) or not isinstance(spec.get("roi_id"), str) or not spec["roi_id"].strip():
+            raise HTTPException(422, f"invalid roi_id at index {index}")
+        roi_id = spec["roi_id"]
+        model_key = spec.get("model_key") or roi_id
+        shape = spec.get("shape")
+        if isinstance(shape, str):
+            try:
+                shape = json.loads(shape) if shape else None
+            except ValueError as exc:
+                raise HTTPException(422, f"invalid shape JSON for {roi_id}") from exc
+        if (shape is not None and not isinstance(shape, dict)) or not isinstance(model_key, str):
+            raise HTTPException(422, f"invalid shape or model_key for {roi_id}")
+        part = _prepare_infer(image, role_id, roi_id, model_key, recipe, f"{request_id}:{index}", mm_per_px, shape)
+        if isinstance(part, JSONResponse):
+            return part
+        prepared.append(part)
+
+    results = []
+    diagnostics = []
+    shared_encode_ms = 0.0
+    for begin in range(0, len(prepared), 2):
+        pair = prepared[begin:begin + 2]
+        start = time.perf_counter()
+        try:
+            embeddings = _extractor.extract_batch([part.image for part in pair])
+        except RuntimeError as exc:
+            if isinstance(exc, getattr(torch.cuda, "OutOfMemoryError", ())) or "cuda out of memory" in str(exc).lower():
+                diag_event("infer_batch.out_of_memory", request_id=request_id, recipe_id=recipe, count=len(pair))
+                raise HTTPException(503, "batch_cuda_out_of_memory: retry /infer individually") from exc
+            raise
+        shared_encode_ms += (time.perf_counter() - start) * 1000
+        if len(embeddings) != len(pair):
+            raise RuntimeError("extract_batch returned an unexpected number of ROI embeddings")
+        for part, embedding in zip(pair, embeddings):
+            outcome = _evaluate_infer(part, include_heatmap, precomputed=embedding)
+            if isinstance(outcome, JSONResponse):
+                return outcome
+            response, diagnostic = outcome
+            results.append({**response, "roi_id": part.roi_id})
+            diagnostics.append(diagnostic)
+    for diagnostic in diagnostics:
+        diag_event("infer.response", **diagnostic, batch_request_id=request_id)
+    diag_event(
+        "infer_batch.response", request_id=request_id, recipe_id=recipe,
+        count=len(results), shared_encode_ms=round(shared_encode_ms, 3),
+    )
+    return {"results": results, "request_id": request_id, "recipe_id": recipe}
 
 
 @app.post("/infer_dataset")

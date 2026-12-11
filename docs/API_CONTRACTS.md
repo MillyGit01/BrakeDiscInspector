@@ -139,6 +139,17 @@ Runs inference on a single ROI crop.
 
 ---
 
+## `POST /infer_batch`
+
+Accepts up to four canonical crops from one image. The extractor runs up to two crops in each forward pass. Each ROI uses its own model key, memory, mask and threshold.
+
+- Use `multipart/form-data` with common `role_id`, `mm_per_px`, optional `recipe_id` and optional `include_heatmap`.
+- Repeat the file field `images` once per crop. Supply `items` as a JSON array in the same order, e.g. `[{"roi_id":"inspection-1","model_key":"inspection-1","shape":{"type":"circle"}},{"roi_id":"inspection-2"}]`. A shape follows the single-crop contract. The model key defaults to the ROI id.
+- HTTP 200 returns `{"results":[...],"request_id":"...","recipe_id":"..."}`. Each result includes its input `roi_id` and the fields of the single-crop response. The endpoint returns the whole ordered group or an HTTP error. An older backend returns 404. CUDA out-of-memory during group extraction returns 503. Clients can retry individual crops through `/infer`.
+- For profiling, `infer_batch.response.shared_encode_ms` is measured once per HTTP request. Its `infer.response` events carry `batch_request_id`; their elapsed times cover individual preparation and postprocessing, excluding the shared forward. Each also carries its own score, decision and request identifier.
+
+---
+
 ## `GET /manifest`
 Reports current memory/calibration/dataset status.
 

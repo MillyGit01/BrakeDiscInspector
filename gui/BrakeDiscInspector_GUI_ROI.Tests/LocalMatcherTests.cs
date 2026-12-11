@@ -1,4 +1,5 @@
 using OpenCvSharp;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace BrakeDiscInspector_GUI_ROI.Tests
@@ -150,6 +151,61 @@ namespace BrakeDiscInspector_GUI_ROI.Tests
             Assert.True(result.AcceptedByThreshold);
             Assert.InRange(result.Center!.Value.X, pattern.X - 0.5, pattern.X + 0.5);
             Assert.InRange(result.Center.Value.Y, pattern.Y - 0.5, pattern.Y + 0.5);
+        }
+
+        [Fact]
+        public async Task RetainedVariants_KeepMatchingEachFrameAtItsOwnPositionAfterCacheDisposal()
+        {
+            using var pattern = new Mat(new Size(32, 24), MatType.CV_8UC1, Scalar.All(65));
+            Cv2.Line(pattern, new Point(2, 20), new Point(28, 4), Scalar.White, 2);
+            Cv2.Circle(pattern, new Point(7, 5), 3, Scalar.Black, -1);
+            var patternRoi = new RoiModel { Shape = RoiShape.Rectangle, X = 16, Y = 12, Width = 32, Height = 24 };
+            var searchRoi = new RoiModel { Shape = RoiShape.Rectangle, X = 80, Y = 65, Width = 160, Height = 130 };
+
+            Mat MakeFrame(int x, int y)
+            {
+                var frame = new Mat(new Size(160, 130), MatType.CV_8UC1, Scalar.Black);
+                using var destination = frame.SubMat(new Rect(x, y, pattern.Width, pattern.Height));
+                pattern.CopyTo(destination);
+                return frame;
+            }
+
+            LocalMatcher.LocalMatchResult Match(Mat frame, Mat template, LocalMatcher.TemplateVariantSet variants)
+                => LocalMatcher.MatchInSearchROIWithDetailsGray(
+                    frame, patternRoi, searchRoi, "tm_rot", 70, 4, 1, 1, template, templateVariants: variants);
+
+            using var current = MakeFrame(26, 34);
+            using var next = MakeFrame(94, 72);
+            using var cached = LocalMatcher.BuildTemplateVariantSet(pattern, 4, 1, 1);
+            var expectedCurrent = Match(current, pattern, cached);
+            var expectedNext = Match(next, pattern, cached);
+            using var retainedPattern = pattern.SubMat(0, pattern.Rows, 0, pattern.Cols);
+            using var retained = cached.Retain(retainedPattern);
+            cached.Dispose();
+            pattern.Dispose();
+
+            Assert.True(retained.Matches(retainedPattern, 4, 1, 1));
+            Assert.Equal(5, retained.Count);
+            Assert.All(retained.Variants, variant => Assert.True(Cv2.CountNonZero(variant.Image) > 0));
+            var results = await Task.WhenAll(Task.Run(() => Match(current, retainedPattern, retained)),
+                                             Task.Run(() => Match(next, retainedPattern, retained)));
+
+            void AssertMatch(LocalMatcher.LocalMatchResult expected, LocalMatcher.LocalMatchResult actual,
+                             int expectedX, int expectedY)
+            {
+                Assert.True(actual.AcceptedByThreshold);
+                Assert.Equal(expected.Center, actual.Center);
+                Assert.InRange(actual.Center!.Value.X, expectedX - 0.5, expectedX + 0.5);
+                Assert.InRange(actual.Center.Value.Y, expectedY - 0.5, expectedY + 0.5);
+                Assert.Equal(expected.Score, actual.Score);
+                Assert.Equal(expected.BestCorr, actual.BestCorr, 6);
+                Assert.Equal(expected.BestAngleDeg, actual.BestAngleDeg);
+                Assert.Equal(expected.BestScale, actual.BestScale);
+                Assert.Equal(expected.ModeUsed, actual.ModeUsed);
+            }
+
+            AssertMatch(expectedCurrent, results[0], 42, 46);
+            AssertMatch(expectedNext, results[1], 110, 84);
         }
 
         [Fact]

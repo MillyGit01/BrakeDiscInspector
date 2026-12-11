@@ -401,6 +401,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             public byte[] Bytes { get; }
             public Mat Src { get; }
             public Mat Gray { get; }
+            public PreparedMasterMatches? Matches { get; set; }
 
             public void Dispose()
             {
@@ -6399,6 +6400,91 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
+        private async Task<BatchImageContext?> PrepareBatchImageAsync(string path, CancellationToken ct)
+        {
+            var ctx = await LoadBatchImageContextAsync(path, ct).ConfigureAwait(false);
+            if (ctx == null)
+                return null;
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                await PrepareBatchMatchesAsync(ctx, ct).ConfigureAwait(false);
+                return ctx;
+            }
+            catch
+            {
+                ctx.Dispose();
+                throw;
+            }
+        }
+
+        private sealed class BatchInferenceSession
+        {
+            public HashSet<string> CheckedModels { get; } = new(StringComparer.OrdinalIgnoreCase);
+            public bool SupportsGroups { get; set; } = true;
+        }
+
+        private sealed record PreparedRoi(BackendClient.BatchInferInput Input, WorkflowInferResult? Result = null);
+
+        private async Task<BackendClient.BatchInferInput> PrepareBatchRoiAsync(
+            InspectionRoiConfig config, BatchImageContext ctx, BatchInferenceSession session, CancellationToken ct)
+        {
+            var export = await ExportRoiFromMatAsync(config, ctx.Src, ctx.Path, ct).ConfigureAwait(false);
+            var roiId = NormalizeInspectionKey(config.ModelKey, config.Index);
+            if (!string.Equals(config.ModelKey, roiId, StringComparison.Ordinal))
+                InvokeOnUi(() => config.ModelKey = roiId);
+            if (!session.CheckedModels.Contains(roiId) &&
+                await _client.EnsureFittedAsync("Inspection", roiId, MmPerPx, ct: ct).ConfigureAwait(false))
+                session.CheckedModels.Add(roiId);
+            ct.ThrowIfCancellationRequested();
+            return new BackendClient.BatchInferInput(roiId, export.Bytes, export.FileName, export.ShapeJson);
+        }
+
+        private async Task<Dictionary<int, PreparedRoi>> InferRowTogetherAsync(
+            BatchImageContext ctx, BatchInferenceSession session, CancellationToken ct)
+        {
+            var prepared = new Dictionary<int, PreparedRoi>();
+            if (!session.SupportsGroups || !_batchAnchorsOk || BatchPausePerRoiSeconds > 0)
+                return prepared;
+
+            var configs = Enumerable.Range(1, 4).Select(GetInspectionConfigByIndex)
+                .OfType<InspectionRoiConfig>()
+                .Where(c => c.Enabled && (c.Index < 3 || (_batchAnchorM1Ready && _batchAnchorM2Ready)))
+                .ToArray();
+            if (configs.Length < 2)
+                return prepared;
+
+            try
+            {
+                var inputs = new List<BackendClient.BatchInferInput>(configs.Length);
+                foreach (var config in configs)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    _pauseGate.Wait(ct);
+                    var input = await PrepareBatchRoiAsync(config, ctx, session, ct).ConfigureAwait(false);
+                    if (!session.CheckedModels.Contains(input.RoiId))
+                    {
+                        _log($"[batch] single inference file='{Path.GetFileName(ctx.Path)}' model='{input.RoiId}': fit unconfirmed");
+                        return prepared;
+                    }
+                    prepared.Add(config.Index, new PreparedRoi(input));
+                    inputs.Add(input);
+                }
+                var elapsed = Stopwatch.StartNew();
+                var results = await _client.InferBatchAsync(RoleId, MmPerPx, inputs, ct).ConfigureAwait(false);
+                for (int i = 0; i < configs.Length; i++)
+                    prepared[configs[i].Index] = new PreparedRoi(inputs[i], results[i]);
+                _log($"[batch] infer_batch file='{Path.GetFileName(ctx.Path)}' count={configs.Length} http_ms={elapsed.ElapsedMilliseconds}");
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                if (ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed })
+                    session.SupportsGroups = false;
+                _log($"[batch] infer_batch fallback file='{Path.GetFileName(ctx.Path)}': {ex.Message}");
+            }
+            return prepared;
+        }
+
         private async Task RunBatchAsync(CancellationToken ct)
         {
             EnsureRoleRoi();
@@ -6422,7 +6508,9 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return;
             }
 
-            var ensuredModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var inference = new BatchInferenceSession();
+            using var prefetchStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            Task<BatchImageContext?>? nextImage = null;
             int processed = 0;
             int rowIndex = 0;
 
@@ -6450,6 +6538,10 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                         processed = rowIndex;
                         SetBatchStatusSafe($"[{processed}/{total}] {row.FileName}");
 
+                        var pending = nextImage;
+                        nextImage = null;
+                        using var ctx = await (pending ?? PrepareBatchImageAsync(row.FullPath, ct)).ConfigureAwait(false);
+                        ct.ThrowIfCancellationRequested();
                         if (!File.Exists(row.FullPath))
                         {
                             _log($"[batch] file missing: '{row.FullPath}'");
@@ -6462,7 +6554,6 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                             continue;
                         }
 
-                        using var ctx = await LoadBatchImageContextAsync(row.FullPath, ct).ConfigureAwait(false);
                         if (ctx == null)
                         {
                             _log($"[batch] skip: unable to decode '{row.FileName}'");
@@ -6477,7 +6568,13 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
                         SetBatchBaseImage(ctx.Bytes, row.FullPath);
 
-                        await RepositionInspectionRoisForImageAsync(ctx.Gray, row.FullPath, ct).ConfigureAwait(false);
+                        await RepositionInspectionRoisForImageAsync(ctx, row.FullPath, ct).ConfigureAwait(false);
+                        if (rowIndex < total)
+                        {
+                            var nextPath = rows[rowIndex].FullPath;
+                            nextImage = Task.Run(() => PrepareBatchImageAsync(nextPath, prefetchStop.Token), prefetchStop.Token);
+                        }
+                        var prepared = await InferRowTogetherAsync(ctx, inference, ct).ConfigureAwait(false);
 
                         for (int roiIndex = 1; roiIndex <= 4; roiIndex++)
                         {
@@ -6526,34 +6623,15 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
                             try
                             {
-                                var export = await ExportRoiFromMatAsync(config, ctx.Src, row.FullPath, ct).ConfigureAwait(false);
-
-                                var resolvedRoiId = NormalizeInspectionKey(config.ModelKey, config.Index);
-                                if (!string.Equals(config.ModelKey, resolvedRoiId, StringComparison.Ordinal))
-                                {
-                                    InvokeOnUi(() => config.ModelKey = resolvedRoiId);
-                                }
-
-                                if (ensuredModels.Add(resolvedRoiId))
-                                {
-                                    try
-                                    {
-                                        await _client.EnsureFittedAsync(RoleId, resolvedRoiId, MmPerPx).ConfigureAwait(false);
-                                    }
-                                    catch (BackendMemoryNotFittedException ex)
-                                    {
-                                        _log($"[batch] ensure_fitted missing roi='{resolvedRoiId}': {ex.Message}");
-                                        UpdateBatchRowStatus(row, roiIndex, BatchCellStatus.Nok);
-                                        continue;
-                                    }
-                                }
-
-                                var result = await _client.InferAsync(RoleId, resolvedRoiId, MmPerPx, export.Bytes, export.FileName, export.ShapeJson, includeHeatmap: true).ConfigureAwait(false);
+                                prepared.TryGetValue(config.Index, out var item);
+                                var input = item?.Input ?? await PrepareBatchRoiAsync(config, ctx, inference, ct).ConfigureAwait(false);
+                                var result = item?.Result ?? await _client.InferAsync(RoleId, input.RoiId, MmPerPx,
+                                    input.Bytes, input.FileName, input.ShapeJson, ct, includeHeatmap: true).ConfigureAwait(false);
 
                                 var decision = ResolveInspectionDecision(config, result);
                                 var decisionThreshold = decision.Threshold;
                                 var thresholdSource = decision.Source;
-                                _log($"[batch] roi={config.Index} file='{row.FileName}' score={result.score:0.###} backendDecision='{result.decision}' thr={decisionThreshold:0.###} src={thresholdSource} => {FormatInspectionDecision(decision.IsOk)}");
+                                _log($"[batch] roi={config.Index} file='{row.FileName}' score={result.score:0.###} backendDecision='{result.decision}' thr={decisionThreshold:0.###} src={thresholdSource} => {FormatInspectionDecision(decision.IsOk)} request_id={result.request_id}");
 
                                 if (!config.UseThresholdOverride
                                     && result.threshold is double backendThresholdForRoi
@@ -6647,6 +6725,13 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
             finally
             {
+                prefetchStop.Cancel();
+                if (nextImage != null)
+                {
+                    try { (await nextImage.ConfigureAwait(false))?.Dispose(); }
+                    catch (OperationCanceledException) when (prefetchStop.IsCancellationRequested) { }
+                    catch (Exception ex) { _log($"[batch] discarded prefetch: {ex.Message}"); }
+                }
                 BatchEnded?.Invoke(this, EventArgs.Empty);
                 _isBatchRunning = false;
                 _pauseGate.Set();
@@ -6887,14 +6972,14 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
         }
 
-        private Task RepositionInspectionRoisForImageAsync(Mat imageGray, string imagePath, CancellationToken ct)
+        private Task RepositionInspectionRoisForImageAsync(BatchImageContext ctx, string imagePath, CancellationToken ct)
         {
-            if (string.IsNullOrWhiteSpace(imagePath) || imageGray == null || imageGray.Empty())
+            if (string.IsNullOrWhiteSpace(imagePath) || ctx.Gray.Empty())
             {
                 return Task.CompletedTask;
             }
 
-            return RepositionInspectionRoisForImageCoreAsync(imageGray, imagePath, ct);
+            return RepositionInspectionRoisForImageCoreAsync(ctx, imagePath, ct);
         }
 
         private void RepositionInspectionRois(RoiPlacementInput input)
@@ -7029,9 +7114,9 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             return null;
         }
 
-        private async Task RepositionInspectionRoisForImageCoreAsync(Mat imageGray, string imagePath, CancellationToken ct)
+        private async Task RepositionInspectionRoisForImageCoreAsync(BatchImageContext ctx, string imagePath, CancellationToken ct)
         {
-            _batchAnchorsOk = await TryUpdateBatchAnchorsForImageAsync(imageGray, imagePath, ct).ConfigureAwait(false);
+            _batchAnchorsOk = await TryUpdateBatchAnchorsForImageAsync(ctx.Gray, imagePath, ct, ctx.Matches).ConfigureAwait(false);
             await EnsureBatchRepositionAsync(imagePath, ct, "row-start").ConfigureAwait(false);
         }
 
@@ -7063,7 +7148,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             await TryUpdateBatchAnchorsForImageAsync(mat, imagePath, ct).ConfigureAwait(false);
         }
 
-        private async Task<bool> TryUpdateBatchAnchorsForImageAsync(Mat imageGray, string imagePath, CancellationToken ct)
+        private async Task<bool> TryUpdateBatchAnchorsForImageAsync(Mat imageGray, string imagePath, CancellationToken ct, PreparedMasterMatches? prepared = null)
         {
             _batchAnchorsOk = false;
             _batchAnchorM1Ready = false;
@@ -7147,40 +7232,17 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 scaleLock,
                 disableRot);
 
-            var m1Variants = GetOrBuildPatternVariants(pattern1, analyze.RotRange, analyze.ScaleMin, analyze.ScaleMax, "M1");
-            var m2Variants = GetOrBuildPatternVariants(pattern2, analyze.RotRange, analyze.ScaleMin, analyze.ScaleMax, "M2");
-
-            var m1Task = Task.Run(() => LocalMatcher.MatchInSearchROIWithDetailsGray(
-                imageGray,
-                layoutOriginal.Master1Pattern,
-                layoutOriginal.Master1Search,
-                featureM1,
-                thrM1,
-                analyze.RotRange,
-                analyze.ScaleMin,
-                analyze.ScaleMax,
-                pattern1,
-                PatternLog,
-                "M1",
-                m1Variants), ct);
-
-            var m2Task = Task.Run(() => LocalMatcher.MatchInSearchROIWithDetailsGray(
-                imageGray,
-                layoutOriginal.Master2Pattern,
-                layoutOriginal.Master2Search,
-                featureM2,
-                thrM2,
-                analyze.RotRange,
-                analyze.ScaleMin,
-                analyze.ScaleMax,
-                pattern2,
-                PatternLog,
-                "M2",
-                m2Variants), ct);
-
-            await Task.WhenAll(m1Task, m2Task).ConfigureAwait(false);
-            var m1Result = m1Task.Result;
-            var m2Result = m2Task.Result;
+            var currentKey = new MasterMatchKey(pattern1, pattern2,
+                LocalMatcher.RectFromRoi(imageGray, layoutOriginal.Master1Search),
+                LocalMatcher.RectFromRoi(imageGray, layoutOriginal.Master2Search),
+                featureM1, featureM2, thrM1, thrM2, analyze.RotRange, analyze.ScaleMin, analyze.ScaleMax);
+            if (prepared?.Key != currentKey)
+                prepared = await ComputeBatchMatchesAsync(imageGray, ct).ConfigureAwait(false);
+            if (prepared == null) return false;
+            foreach (var message in prepared.First.Log) PatternLog(message);
+            foreach (var message in prepared.Second.Log) PatternLog(message);
+            var m1Result = prepared.First.Result;
+            var m2Result = prepared.Second.Result;
 
             var acceptedFinal = m1Result.Score >= thrM1 && m2Result.Score >= thrM2;
             LogPatternSummary("M1", featureM1, thrM1, m1Result, acceptedFinal);

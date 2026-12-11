@@ -529,6 +529,50 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                    .ConfigureAwait(false);
         }
 
+        internal sealed record BatchInferInput(string RoiId, byte[] Bytes, string FileName, string ShapeJson);
+
+        internal async Task<IReadOnlyList<InferResult>> InferBatchAsync(
+            string roleId, double mmPerPx, IReadOnlyList<BatchInferInput> crops, CancellationToken ct)
+        {
+            if (crops.Count < 2 || crops.Count > 4)
+                throw new ArgumentOutOfRangeException(nameof(crops));
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(NormalizeRoleId(roleId, crops[0].RoiId)), "role_id");
+            form.Add(new StringContent(mmPerPx.ToString(CultureInfo.InvariantCulture)), "mm_per_px");
+            form.Add(new StringContent("true"), "include_heatmap");
+            var items = new List<object>(crops.Count);
+            foreach (var crop in crops)
+            {
+                JsonElement? shape = string.IsNullOrWhiteSpace(crop.ShapeJson)
+                    ? null : JsonSerializer.Deserialize<JsonElement>(crop.ShapeJson);
+                items.Add(new { roi_id = crop.RoiId, model_key = crop.RoiId, shape });
+                var image = new ByteArrayContent(crop.Bytes);
+                image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                form.Add(image, "images", crop.FileName);
+            }
+            form.Add(new StringContent(JsonSerializer.Serialize(items), Encoding.UTF8), "items");
+            using var request = new HttpRequestMessage(HttpMethod.Post, "infer_batch") { Content = form };
+            AddCommonHeaders(request);
+            using var response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var body = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            if (!body.RootElement.TryGetProperty("results", out var results) ||
+                results.ValueKind != JsonValueKind.Array || results.GetArrayLength() != crops.Count)
+                throw new InvalidDataException("Invalid number of ROI results from /infer_batch.");
+
+            var ordered = new List<InferResult>(crops.Count);
+            foreach (var item in results.EnumerateArray())
+            {
+                if (!item.TryGetProperty("roi_id", out var roi) || roi.GetString() != crops[ordered.Count].RoiId ||
+                    !item.TryGetProperty("score", out var score) || score.ValueKind != JsonValueKind.Number)
+                    throw new InvalidDataException("Unexpected ROI or score in /infer_batch response.");
+                ordered.Add(item.Deserialize<InferResult>(JsonOptions)
+                    ?? throw new InvalidDataException("Empty /infer_batch result."));
+            }
+            return ordered;
+        }
+
         // Core común para inferencias (evita duplicar lógica)
         private async Task<InferResult> _InferMultipartAsync(
             string roleId,

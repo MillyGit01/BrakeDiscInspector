@@ -52,6 +52,19 @@ namespace BrakeDiscInspector_GUI_ROI
             internal void Add(Mat image, double scale, int angleDeg)
                 => _variants.Add(new TemplateVariant(image, scale, angleDeg));
 
+            // Independent OpenCV headers keep the read-only buffers alive during look-ahead.
+            internal TemplateVariantSet Retain(Mat pattern)
+            {
+                var retained = new TemplateVariantSet(pattern, RotRangeDeg, ScaleMin, ScaleMax);
+                try
+                {
+                    foreach (var variant in _variants)
+                        retained.Add(variant.Image.SubMat(0, variant.Image.Rows, 0, variant.Image.Cols), variant.Scale, variant.AngleDeg);
+                    return retained;
+                }
+                catch { retained.Dispose(); throw; }
+            }
+
             public bool Matches(Mat patternGray, int rotRangeDeg, double scaleMin, double scaleMax)
             {
                 if (_disposed || patternGray == null || patternGray.Empty()) return false;
@@ -733,7 +746,7 @@ namespace BrakeDiscInspector_GUI_ROI
             return (center, maxVal);
         }
 
-        private static Rect RectFromRoi(Mat img, RoiModel roi)
+        internal static Rect RectFromRoi(Mat img, RoiModel roi)
         {
             double left, top, right, bottom;
             if (roi.Shape == RoiShape.Rectangle)

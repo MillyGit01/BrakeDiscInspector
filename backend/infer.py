@@ -42,7 +42,8 @@ class InferenceEngine:
             blur_sigma: float = 1.0,
             area_mm2_thr: float = 1.0,
             threshold: float | None = None,
-            score_percentile: int | None = None) -> dict[str, Any]:
+            score_percentile: int | None = None,
+            precomputed: tuple[np.ndarray, tuple[int, int]] | None = None) -> dict[str, Any]:
         """
         Ejecuta una pasada de inferencia.
 
@@ -54,6 +55,7 @@ class InferenceEngine:
             area_mm2_thr: área mínima de defectos en mm² para eliminar islas pequeñas.
             threshold: si se pasa, se segmenta el heatmap y se devuelven regiones.
             score_percentile: si se pasa, sobrescribe el percentil usado para el score global.
+            precomputed: embeddings y rejilla del ROI obtenidos en la extracción conjunta.
 
         Returns:
             dict con:
@@ -66,7 +68,7 @@ class InferenceEngine:
         """
         t0 = time.perf_counter()
         # 1) Embeddings del ROI canónico
-        emb, (Ht, Wt) = self.extractor.extract(img_bgr)
+        emb, (Ht, Wt) = self.extractor.extract(img_bgr) if precomputed is None else precomputed
         t1 = time.perf_counter()
 
         # Validación de grid si se solicita
@@ -145,7 +147,7 @@ class InferenceEngine:
             "token_shape": [int(Ht), int(Wt)],
             "timings_ms": {
                 "preprocess": 0,
-                "encode": int((t1 - t0) * 1000),
+                "encode": int((t1 - t0) * 1000) if precomputed is None else 0,
                 "search": int((t2 - t1) * 1000),
                 "post": int((time.perf_counter() - t2) * 1000),
             },

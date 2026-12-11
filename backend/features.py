@@ -1,4 +1,4 @@
-# backend/features.py  (Option 2 robust: resize pos_embed manually + reset each call)
+# backend/features.py
 from __future__ import annotations
 
 import inspect
@@ -8,6 +8,7 @@ import os
 import threading
 from collections.abc import Iterable
 from contextlib import nullcontext
+from itertools import groupby
 from typing import Any, cast
 
 import numpy as np
@@ -29,7 +30,7 @@ class DinoV2Features:
       - LETTERBOX (mantener aspecto + padding) a input_size
       - Tamaño de entrada controlado (fijo o dinámico múltiplo de patch)
       - *Opción 2*: redimensionado del positional embedding **manual** (sin timm.resize_pos_embed)
-      - *Reset* del pos_embed original en **cada** `extract()` para evitar acumulación
+      - Adaptación de pos_embed desde los pesos originales al cambiar de rejilla
 
     extract(img) -> (embedding_numpy, (h_tokens, w_tokens))
       - pool="none" -> (HW, C)  (todos los tokens)  [recomendado para PatchCore/coreset]
@@ -137,13 +138,14 @@ class DinoV2Features:
             self.mean = torch.zeros((1, 3, 1, 1), device=self.device)
             self.std  = torch.ones((1, 3, 1, 1), device=self.device)
 
-        # Guardar pos_embed "de fábrica" para poder resetearlo en cada extract()
+        # Cada rejilla se adapta desde los pesos originales, nunca desde otra rejilla.
         pe2 = getattr(self.model, "pos_embed", None)
         if isinstance(pe2, torch.Tensor):
             pe2_tensor = cast(torch.Tensor, pe2)
             self._pos_embed_base = pe2_tensor.detach().clone()
         else:
             self._pos_embed_base = None
+        self._active_pos_grid: tuple[int, int, torch.device, torch.dtype] | None = None
         # Lock to make extract() thread-safe inside one uvicorn worker
         self._lock = threading.RLock()
 
@@ -167,7 +169,7 @@ class DinoV2Features:
             return Image.fromarray(arr.astype(np.uint8), mode="RGB")
         raise TypeError(f"Tipo de imagen no soportado: {type(img)}")
 
-    def _preprocess(self, img) -> torch.Tensor:
+    def _letterbox_tensor(self, img) -> torch.Tensor:
         """
         Preprocesa aplicando LETTERBOX (mantener aspecto + padding) a input_size x input_size
         si dynamic_input=False. Si dynamic_input=True se hace letterbox igualmente aquí para
@@ -189,11 +191,7 @@ class DinoV2Features:
             pil = canvas  # ahora es exactamente target x target
 
         arr = (np.asarray(pil).astype(np.float32) / 255.0)
-        x = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).to(self.device)
-        # Mantener preprocesado siempre en FP32 (más estable).
-        x = x.float()
-        x = (x - self.mean) / self.std
-        return x
+        return torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0)
 
     # ---------------- tamaño de entrada ----------------
     def _prepare_input_size(self, model: nn.Module, x: torch.Tensor):
@@ -243,14 +241,12 @@ class DinoV2Features:
     def _reset_and_resize_pos_embed(self, h_tokens: int, w_tokens: int):
         if self._pos_embed_base is None:
             return
+        current = self.model.pos_embed
+        grid_key = (h_tokens, w_tokens, current.device, current.dtype)
+        if self._active_pos_grid == grid_key:
+            return
         with torch.no_grad():
-            # Reset al "de fábrica"
-            base = self._pos_embed_base.to(self.model.pos_embed.device, dtype=self.model.pos_embed.dtype)
-            self.model.pos_embed = nn.Parameter(base.clone(), requires_grad=False)
-
-            pos = self.model.pos_embed  # (1, 1+HW, C)
-            if not isinstance(pos, torch.Tensor):
-                return
+            pos = self._pos_embed_base.to(current.device, dtype=current.dtype)
             cls, grid = pos[:, :1], pos[:, 1:]                   # (1,1,C) y (1,HW,C)
 
             # grid actual del pos_embed (g_old x g_old)
@@ -270,6 +266,7 @@ class DinoV2Features:
             # Concatenar CLS
             new_pos = torch.cat([cls, new_grid], dim=1)
             self.model.pos_embed = nn.Parameter(new_pos, requires_grad=False)
+            self._active_pos_grid = grid_key
 
     # ---------------- compat capas intermedias ----------------
     def _call_get_intermediate_layers_compat(
@@ -315,7 +312,7 @@ class DinoV2Features:
         combine: str = "concat",                # "concat" | "mean" | "stack"
     ) -> torch.Tensor:
         """
-        Devuelve tokens como (N, C_out) con N = Htok*Wtok.
+        Devuelve (B, N, C_out) para una entrada ya preparada, con N = Htok*Wtok.
         """
         def _expected_grid(batched_x: torch.Tensor) -> tuple[int, int, int]:
             H, W = batched_x.shape[-2:]
@@ -341,8 +338,6 @@ class DinoV2Features:
                 )
             return t
 
-        # 1) Asegurar tamaño de entrada (fijo / sincronizado) y adaptar pos_embed
-        x, _ = self._prepare_input_size(self.model, x)
         _, _, expected_N = _expected_grid(x)
 
         amp_ctx = (
@@ -388,7 +383,9 @@ class DinoV2Features:
                         else:
                             raise ValueError("combine debe ser 'concat', 'mean' o 'stack'")
 
-                        return out[0]  # (N, C_out)
+                        return out
+                except torch.OutOfMemoryError:
+                    raise
                 except Exception as ex:
                     # Fallback limpio a forward_features
                     log.debug("[features] fallback intermedias -> forward_features: %s", ex, exc_info=True)
@@ -416,10 +413,10 @@ class DinoV2Features:
 
         if t.ndim == 3:          # (B,N,C) posiblemente con CLS
             t = _as_BxNC(t, expected_N)
-            return t[0]          # (N,C)
+            return t
         elif t.ndim == 4:        # (B,C,H,W)
             b, c, h, w = t.shape
-            return t.permute(0, 2, 3, 1).reshape(b, h * w, c)[0]  # (N,C)
+            return t.permute(0, 2, 3, 1).reshape(b, h * w, c)
         else:
             raise RuntimeError(f"Forma inesperada de features: {t.shape}")
 
@@ -446,10 +443,23 @@ class DinoV2Features:
             )
 
     # ---------------- API pública ----------------
-    @torch.inference_mode()
     def extract(self, img):
+        return self.extract_batch([img])[0]
+
+    @torch.inference_mode()
+    def extract_batch(self, images: Iterable) -> list[tuple[np.ndarray, tuple[int, int]]]:
+        """One forward per consecutive group of equal letterbox sizes, preserving input order."""
+        inputs = (self._letterbox_tensor(image) for image in images)
+        results = []
+        for _, group in groupby(inputs, key=lambda x: x.shape):
+            tensors = list(group)
+            batch = tensors[0] if len(tensors) == 1 else torch.cat(tensors, dim=0)
+            results.extend(self._encode_batch(batch))
+        return results
+
+    def _encode_batch(self, x: torch.Tensor) -> list[tuple[np.ndarray, tuple[int, int]]]:
         with self._lock:
-            x = self._preprocess(img)
+            x = (x.to(self.device, dtype=torch.float32) - self.mean) / self.std
             x, how = self._prepare_input_size(self.model, x)
             model_param = next(self.model.parameters(), None)
             model_dtype = model_param.dtype if model_param is not None else None
@@ -480,10 +490,13 @@ class DinoV2Features:
                 pe_count,
             )
 
-            tokens = self._forward_tokens(x)  # (N, C)
+            tokens = self._forward_tokens(x)  # (B, N, C)
+            if tokens.shape[0] != x.shape[0]:
+                raise RuntimeError(f"El extractor devolvió {tokens.shape[0]} resultados para {x.shape[0]} ROI")
 
             if self.pool == "mean":
-                tokens = tokens.mean(dim=0, keepdim=True)  # (1, C)
+                tokens = tokens.mean(dim=1, keepdim=True)  # (B, 1, C)
 
             emb_np = tokens.float().detach().cpu().numpy()
-            return emb_np, (int(h_tokens), int(w_tokens))
+            grid = (int(h_tokens), int(w_tokens))
+            return [(row, grid) for row in emb_np]

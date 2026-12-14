@@ -9,7 +9,7 @@ using S7.Net;
 
 namespace BrakeDiscInspector_GUI_ROI.Comms
 {
-    public sealed class S7PlcClient : IPlcClient
+    public sealed class S7PlcClient : IPlcClient, IManualLightsClient
     {
         private readonly Plc _plc;
         private readonly object _sync = new();
@@ -448,6 +448,48 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
             return (previousI0 ?? firstI0, previousI4 ?? firstI4, string.Empty, i0Transitions, i4Transitions);
         }
+
+        // Called with _sync held. The signature is set by the running lamp logic.
+        private ManualLightsState? ReadManualLightsBlock()
+        {
+            if (!IsConnected)
+                throw new InvalidOperationException("PLC desconectado.");
+
+            try
+            {
+                var bytes = _plc.ReadBytes(DataType.DataBlock, ManualLightsState.DbNumber, 0, ManualLightsState.BlockLength);
+                return ManualLightsState.Decode(bytes);
+            }
+            catch (PlcException ex) when (ex.ErrorCode == ErrorCode.ReadData && _plc.IsConnected)
+            {
+                // Older PLC programs do not expose this optional DB.
+                return null;
+            }
+        }
+
+        public Task<ManualLightsState?> ReadManualLightsAsync(CancellationToken ct = default) =>
+            Task.Run(() =>
+            {
+                lock (_sync)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    return ReadManualLightsBlock();
+                }
+            }, ct);
+
+        public Task SetManualLightsAsync(bool enabled, CancellationToken ct = default) =>
+            Task.Run(() =>
+            {
+                lock (_sync)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (ReadManualLightsBlock() is null)
+                        throw new InvalidOperationException("El PLC no ha confirmado el control manual de iluminación.");
+
+                    _plc.WriteBytes(DataType.DataBlock, ManualLightsState.DbNumber, ManualLightsState.RequestOffset,
+                        new byte[] { enabled ? (byte)1 : (byte)0 });
+                }
+            }, ct);
 
         public Task WriteOutputsAsync(IDictionary<PlcSignalId, bool> outputs, CancellationToken ct = default)
         {

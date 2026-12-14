@@ -2182,6 +2182,30 @@
                                            Content="Setup"
                                            Click="OpenPlcSetupButton_Click"/>
                             </Grid>
+                            <Border Style="{StaticResource CommsStatusTileStyle}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Lámparas de inspección" FontWeight="SemiBold" Margin="0,0,0,8"
+                                               Foreground="{DynamicResource UI.Brush.Foreground}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ui:Button x:Name="BtnLightsOn" Content="Encender" HorizontalAlignment="Stretch"
+                                                   Style="{StaticResource LayoutPanelButtonStyle}"
+                                                   AutomationProperties.Name="Encender las tres lámparas de inspección"
+                                                   Command="{Binding SetManualLightsCommand}" CommandParameter="on"/>
+                                        <ui:Button x:Name="BtnLightsOff" Grid.Column="2" Content="Apagar" HorizontalAlignment="Stretch"
+                                                   Style="{StaticResource LayoutPanelButtonStyle}"
+                                                   AutomationProperties.Name="Apagar las tres lámparas y devolver el control al ciclo"
+                                                   Command="{Binding SetManualLightsCommand}" CommandParameter="off"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding ManualLightsStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Apagar devuelve el control de las lámparas al ciclo automático."
+                                               Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <ToggleButton x:Name="CameraPanelToggle"

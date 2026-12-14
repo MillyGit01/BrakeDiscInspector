@@ -7,7 +7,7 @@ using BrakeDiscInspector_GUI_ROI.Util;
 
 namespace BrakeDiscInspector_GUI_ROI.Comms
 {
-    public sealed class SimulatedPlcClient : IPlcClient, ISimulatedPlcClient
+    public sealed class SimulatedPlcClient : IPlcClient, ISimulatedPlcClient, IManualLightsClient
     {
         private const int InputPulseMs = 350;
         private const int MotionPulseMs = 800;
@@ -17,6 +17,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         private readonly CancellationTokenSource _emulationCts = new();
         private bool _disposed;
         private bool _isConnected;
+        private bool _manualLightsRequested;
         private ushort _turningSpeed = 100;
         private uint _turningAngleDeg = 90;
 
@@ -149,6 +150,33 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     VisionFinishedOk = _signals.TryGetValue(PlcSignalId.InspectionCompleteCam1, out var visionDone) && visionDone,
                     VisionError = _signals.TryGetValue(PlcSignalId.AutoCam1Error, out var visionError) && visionError
                 });
+            }
+        }
+
+        public Task<ManualLightsState?> ReadManualLightsAsync(CancellationToken ct = default)
+        {
+            lock (_sync)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!IsConnected)
+                    throw new InvalidOperationException("PLC desconectado.");
+
+                var on = _manualLightsRequested || _signals[PlcSignalId.StartInspection];
+                return Task.FromResult<ManualLightsState?>(new ManualLightsState(
+                    _manualLightsRequested, on ? ManualLightsState.AllLights : (byte)0));
+            }
+        }
+
+        public Task SetManualLightsAsync(bool enabled, CancellationToken ct = default)
+        {
+            lock (_sync)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!IsConnected)
+                    throw new InvalidOperationException("PLC desconectado.");
+
+                _manualLightsRequested = enabled;
+                return Task.CompletedTask;
             }
         }
 

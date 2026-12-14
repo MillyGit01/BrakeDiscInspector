@@ -6,6 +6,45 @@ using BrakeDiscInspector_GUI_ROI.Comms;
 public sealed class CommsViewModelTests
 {
     [Fact]
+    public async Task PlcMenuSwitchesAllLightsAndDisablesCommandsOnDisconnect()
+    {
+        var config = new PlcConfig("localhost", 0, 1);
+        using var plc = new SimulatedPlcClient(config);
+        using var vm = new CommsViewModel(config, "Simulation", (_, _) => plc,
+            new CameraConfig(CameraProviders.Disabled, "", ""), CameraClientFactory.Create,
+            null, null, 50, true, false, false);
+        var command = vm.SetManualLightsCommand;
+        Assert.False(command.CanExecute("on"));
+        await vm.ConnectAsync();
+        await WaitForAsync(() => command.CanExecute("on"));
+        Assert.False(command.CanExecute("other"));
+        command.Execute("on");
+        await WaitForAsync(() => vm.ManualLightsStatus.Contains("Todas encendidas") && !command.IsExecuting);
+        Assert.Equal(new ManualLightsState(true, 7), await plc.ReadManualLightsAsync());
+        command.Execute("off");
+        await WaitForAsync(() => vm.ManualLightsStatus.Contains("Todas apagadas") && !command.IsExecuting);
+        Assert.Equal(new ManualLightsState(false, 0), await plc.ReadManualLightsAsync());
+        await vm.DisconnectAsync();
+        Assert.False(command.CanExecute("on"));
+        Assert.False(command.CanExecute("off"));
+    }
+
+    [Fact]
+    public async Task OlderPlcWithoutLightingCanConnectWithLightingButtonsDisabled()
+    {
+        var config = new PlcConfig("localhost", 0, 1);
+        using var plc = new RecordingPlcClient(config, isConnected: true);
+        using var vm = new CommsViewModel(config, "S7", (_, _) => plc,
+            new CameraConfig(CameraProviders.Disabled, "", ""), CameraClientFactory.Create,
+            null, null, 50, true, false, false);
+        await vm.ConnectAsync();
+        await WaitForAsync(() => vm.ManualLightsStatus.Contains("no disponible"));
+        Assert.False(vm.SetManualLightsCommand.CanExecute("on"));
+        Assert.False(vm.SetManualLightsCommand.CanExecute("off"));
+        await vm.DisconnectAsync();
+    }
+
+    [Fact]
     public async Task ToggleOutput_WhenS7Disconnected_DoesNotWriteAndReportsDisconnected()
     {
         var plcConfig = new PlcConfig("192.168.0.1", 0, 1);

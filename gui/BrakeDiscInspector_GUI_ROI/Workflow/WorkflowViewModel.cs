@@ -8821,6 +8821,12 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             return _hasCalibrateEndpoint.Value;
         }
 
+        internal void ClearUninspectedFrameResults()
+        {
+            ClearMeasurementResultUi(InspectionRois);
+            ClearInferenceUi("[camera] frame without inspection");
+        }
+
         private void ClearMeasurementResultUi(IEnumerable<InspectionRoiConfig> rois)
         {
             try

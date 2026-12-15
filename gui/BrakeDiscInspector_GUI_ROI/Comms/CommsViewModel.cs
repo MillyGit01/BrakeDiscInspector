@@ -104,17 +104,22 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         public string CameraAlias { get; set; } = "Camera 1";
 
         public string CameraSerialNumber { get; set; } = string.Empty;
+
+        public NanoSettings? CameraNano { get; set; }
     }
 
-    public sealed class CommsViewModel : INotifyPropertyChanged, IDisposable
+    public sealed partial class CommsViewModel : INotifyPropertyChanged, IDisposable
     {
         private readonly Func<PlcConfig, string, IPlcClient> _clientFactory;
         private readonly Func<CameraConfig, ICameraClient> _cameraFactory;
         private readonly Func<CommsSettingsSnapshot, CancellationToken, Task>? _saveSettingsAsync;
         private readonly Func<string, CancellationToken, Task<bool?>>? _inspectImageAsync;
         private readonly Func<CameraFrame, CancellationToken, Task<bool?>>? _inspectFrameAsync;
+        private readonly Func<CameraFrame, CancellationToken, Task>? _displayFrameAsync;
         private IPlcClient _client;
         private ICameraClient _camera;
+        private readonly int _cameraTimeoutMs;
+        private readonly SemaphoreSlim _cameraGate = new(1, 1);
         private string _clientMode;
         private readonly SynchronizationContext? _uiContext;
         private CancellationTokenSource? _pollingCts;
@@ -198,7 +203,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             bool autoRunInspection,
             bool ignoreInspectionResult = false,
             bool saveCyclePhotos = false,
-            Func<CameraFrame, CancellationToken, Task<bool?>>? inspectFrameAsync = null)
+            Func<CameraFrame, CancellationToken, Task<bool?>>? inspectFrameAsync = null,
+            Func<CameraFrame, CancellationToken, Task>? displayFrameAsync = null)
         {
             if (config == null)
             {
@@ -209,9 +215,11 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             _cameraFactory = cameraFactory ?? throw new ArgumentNullException(nameof(cameraFactory));
             _inspectImageAsync = inspectImageAsync;
             _inspectFrameAsync = inspectFrameAsync;
+            _displayFrameAsync = displayFrameAsync;
             _clientMode = NormalizePlcMode(plcMode);
             _client = _clientFactory(config, _clientMode);
             var normalizedCameraConfig = NormalizeCameraConfig(cameraConfig);
+            _cameraTimeoutMs = normalizedCameraConfig.TimeoutMs;
             _camera = _cameraFactory(normalizedCameraConfig);
             _saveSettingsAsync = saveSettingsAsync;
             _uiContext = SynchronizationContext.Current;
@@ -242,6 +250,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 Index = 1,
                 Alias = _cameraAlias,
                 SerialNumber = _cameraSerialNumber,
+                Nano = normalizedCameraConfig.Nano,
                 Provider = _cameraProvider,
                 Source = _cameraSource,
                 Enabled = true
@@ -278,6 +287,17 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             StopTurningTableCommand = new AsyncCommand(_ => StopTurningTableAsync());
             ResetTurningTableCommand = new AsyncCommand(_ => PulsePlcOutputAsync(PlcSignalId.ResetCommand, "Turning table reset pulse"));
             ConnectCameraCommand = new AsyncCommand(_ => ConnectCameraAsync());
+            DiscoverNanoCommand = new AsyncCommand(_ => DiscoverNanoAsync());
+            PreviewNanoCommand = new AsyncCommand(_ => PreviewNanoAsync());
+            SelectNanoCommand = new AsyncCommand(device =>
+            {
+                if (device is NanoDevice nano && IsNanoCameraProvider)
+                {
+                    CameraSerialNumber = string.IsNullOrEmpty(nano.Serial) ? nano.Ip : nano.Serial;
+                    ShowNanoMessage($"Seleccionada · {nano.Description}");
+                }
+                return Task.CompletedTask;
+            });
             DisconnectCameraCommand = new AsyncCommand(_ => DisconnectCameraAsync());
             AcquireImageCommand = new AsyncCommand(_ => AcquireImageCycleAsync("manual"));
             BrowseCameraSourceCommand = new AsyncCommand(_ => BrowseCameraSourceAsync(), _ => IsFolderCameraProvider);
@@ -542,7 +562,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     _cameraProvider = normalized;
                     if (!IsFolderProvider(_cameraProvider))
                     {
-                        if (IsFlirBlackflyProvider(_cameraProvider)
+                        if (UsesSpinnaker(_cameraProvider)
                             && string.IsNullOrWhiteSpace(_cameraSerialNumber)
                             && !LooksLikeFileSystemPath(_cameraSource))
                         {
@@ -559,6 +579,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     OnPropertyChanged(nameof(DiagnosticsSummary));
                     OnPropertyChanged(nameof(IsFolderCameraProvider));
                     OnPropertyChanged(nameof(IsFlirBlackflyCameraProvider));
+                    RefreshNanoEditor();
                     OnPropertyChanged(nameof(IsCameraSourceEditable));
                     OnPropertyChanged(nameof(IsCameraSourceTextEditable));
                     OnPropertyChanged(nameof(CameraSourceDisplay));
@@ -646,6 +667,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 if (_cameraSerialNumber != normalized)
                 {
                     _cameraSerialNumber = normalized;
+                    ClearNanoPreview();
                     UpdateSelectedCameraFromEditor();
                     OnPropertyChanged();
                 }
@@ -929,9 +951,13 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
             try
             {
+                foreach (var camera in LayoutCameras.Where(c => c.Provider == Comms.CameraProviders.TeledyneNano))
+                    camera.Nano?.Parse();
                 var snapshot = CreateSettingsSnapshot();
                 await _saveSettingsAsync(snapshot, CancellationToken.None).ConfigureAwait(false);
-                SettingsStatus = $"Saved to {AppConfigLoader.UserConfigPath}";
+                SettingsStatus = IsNanoCameraProvider
+                    ? "Cámara de inicio guardada. Guarda la receta para conservar su lista de cámaras."
+                    : $"Saved to {AppConfigLoader.UserConfigPath}";
                 GuiLog.Info($"[comms] Settings saved to '{AppConfigLoader.UserConfigPath}'");
             }
             catch (Exception ex)
@@ -1706,46 +1732,56 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
         public async Task ConnectCameraAsync()
         {
-            EnsureCameraMatchesConfig();
-
-            if (IsDisabledCameraProvider(CameraProvider))
-            {
-                CameraStatus = "Camera provider is disabled";
-                GuiLog.Warn("[camera] Connect ignored because camera provider is disabled");
-                return;
-            }
-
-            if (_camera.IsConnected)
-            {
-                CameraStatus = "Camera connected";
-                return;
-            }
-
-            CameraStatus = "Camera connecting...";
+            await _cameraGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                await _camera.ConnectAsync().ConfigureAwait(false);
-                CameraStatus = "Camera connected";
+                EnsureCameraMatchesConfig();
+                if (IsDisabledCameraProvider(CameraProvider))
+                {
+                    CameraStatus = "Camera provider is disabled";
+                    return;
+                }
+                await ConnectCurrentCameraAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) { GuiLog.Error("[camera] Connection failed", ex); }
+            finally { _cameraGate.Release(); }
+        }
+
+        private async Task ConnectCurrentCameraAsync(CancellationToken ct)
+        {
+            try
+            {
+                if (!_camera.IsConnected)
+                {
+                    CameraStatus = "Camera connecting...";
+                    await _camera.ConnectAsync(ct).ConfigureAwait(false);
+                }
+                CameraStatus = _camera is SpinnakerCameraClient sdk && _camera.Config.Provider == Comms.CameraProviders.TeledyneNano
+                    ? $"Conectada · {sdk.DeviceDescription} · {sdk.CaptureSettings}"
+                    : "Camera connected";
             }
             catch (Exception ex)
             {
-                CameraStatus = $"Camera disconnected: {ex.Message}";
-                GuiLog.Error("[camera] Connection failed", ex);
+                CameraStatus = _camera.Config.Provider == Comms.CameraProviders.TeledyneNano
+                    ? $"Nano desconectada · {ex.Message}" : $"Camera disconnected: {ex.Message}";
+                throw;
             }
         }
 
         public async Task DisconnectCameraAsync()
         {
+            await _cameraGate.WaitAsync().ConfigureAwait(false);
             try
             {
                 await _camera.DisconnectAsync().ConfigureAwait(false);
+                CameraStatus = "Camera disconnected";
+                ClearNanoPreview();
             }
             catch (Exception ex)
             {
                 GuiLog.Error("[camera] Disconnect failed", ex);
             }
-
-            CameraStatus = "Camera disconnected";
+            finally { _cameraGate.Release(); }
         }
 
         public async Task AcquireImageCycleAsync(string reason = "manual")
@@ -1860,6 +1896,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     Index = 1,
                     Alias = "Camera 1",
                     SerialNumber = CameraSerialNumber,
+                    Nano = _camera.Config.Nano,
                     Provider = CameraProvider,
                     Source = EffectiveCameraSource(),
                     Enabled = true
@@ -1925,7 +1962,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 var selectedSource = SelectedCamera.Source ?? string.Empty;
                 if (!IsFolderProvider(_cameraProvider))
                 {
-                    if (IsFlirBlackflyProvider(_cameraProvider)
+                    if (UsesSpinnaker(_cameraProvider)
                         && string.IsNullOrWhiteSpace(SelectedCamera.SerialNumber)
                         && !LooksLikeFileSystemPath(selectedSource))
                     {
@@ -1955,11 +1992,16 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             OnPropertyChanged(nameof(CameraOutputDirectoryDisplay));
             OnPropertyChanged(nameof(IsFolderCameraProvider));
             OnPropertyChanged(nameof(IsFlirBlackflyCameraProvider));
+            RefreshNanoEditor();
             OnPropertyChanged(nameof(IsCameraSourceEditable));
             OnPropertyChanged(nameof(IsCameraSourceTextEditable));
             OnPropertyChanged(nameof(CameraSourceDisplay));
             BrowseCameraSourceCommand?.RaiseCanExecuteChanged();
-            EnsureCameraMatchesConfig();
+            if (_cameraGate.Wait(0))
+            {
+                try { EnsureCameraMatchesConfig(); }
+                finally { _cameraGate.Release(); }
+            }
         }
 
         private void SeedCameraFromCurrentEditor(LayoutCameraConfig camera)
@@ -1968,6 +2010,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             camera.Source = EffectiveCameraSource();
             camera.Alias = string.IsNullOrWhiteSpace(CameraAlias) ? $"Camera {camera.Index}" : CameraAlias;
             camera.SerialNumber = CameraSerialNumber;
+            camera.Nano = _camera.Config.Nano;
             camera.Enabled = true;
         }
 
@@ -2604,17 +2647,18 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 foreach (var camera in cameras)
                 {
                     ct.ThrowIfCancellationRequested();
-                    ApplyCameraForCycle(camera);
-
-                    if (!_camera.IsConnected)
-                    {
-                        await ConnectCameraAsync().ConfigureAwait(false);
-                    }
-
-                    CycleStatus = $"Acquiring {camera.Alias}";
                     bool inspectFrame = AutoRunInspection && _inspectFrameAsync != null;
-                    var frame = inspectFrame ? await _camera.AcquireForInspectionAsync(ct).ConfigureAwait(false)
-                        : await _camera.AcquireAsync(ct).ConfigureAwait(false);
+                    CameraFrame frame;
+                    await _cameraGate.WaitAsync(ct).ConfigureAwait(false);
+                    try
+                    {
+                        EnsureCameraMatchesConfig(camera);
+                        await ConnectCurrentCameraAsync(ct).ConfigureAwait(false);
+                        CycleStatus = $"Acquiring {camera.Alias}";
+                        frame = inspectFrame ? await _camera.AcquireForInspectionAsync(ct).ConfigureAwait(false)
+                            : await _camera.AcquireAsync(ct).ConfigureAwait(false);
+                    }
+                    finally { _cameraGate.Release(); }
                     if (SaveCyclePhotos && frame.Pixels == null)
                     {
                         frame = ArchiveFrameForTablePosition(frame, cyclePosition);
@@ -2645,6 +2689,11 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                                 ? aggregateOk.Value && cameraOk.Value
                                 : cameraOk.Value;
                         }
+                    }
+                    else
+                    {
+                        // Inspection already displays its own frame. Standalone captures need the same canvas.
+                        await DisplayCaptureAsync(frame, ct).ConfigureAwait(false);
                     }
                 }
 
@@ -2729,6 +2778,22 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             }
         }
 
+        private async Task DisplayCaptureAsync(CameraFrame frame, CancellationToken ct)
+        {
+            if (_displayFrameAsync == null) return;
+            try
+            {
+                await _displayFrameAsync(frame, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                // A display error must not change the result of the PLC cycle.
+                GuiLog.Error($"[camera] Canvas failed for '{frame.FilePath}'", ex);
+                CameraStatus = $"Captura obtenida. Error al mostrarla en el visor: {ex.Message}";
+            }
+        }
+
         private async Task<int> ReadCurrentCyclePositionAsync(CancellationToken ct)
         {
             try
@@ -2809,43 +2874,12 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     Index = SelectedCamera?.Index ?? 1,
                     Alias = CameraAlias,
                     SerialNumber = CameraSerialNumber,
+                    Nano = SelectedCamera?.Nano,
                     Provider = CameraProvider,
                     Source = EffectiveCameraSource(),
                     Enabled = true
                 }
             };
-        }
-
-        private void ApplyCameraForCycle(LayoutCameraConfig camera)
-        {
-            _syncingSelectedCamera = true;
-            try
-            {
-                _cameraProvider = string.IsNullOrWhiteSpace(camera.Provider) ? BrakeDiscInspector_GUI_ROI.Comms.CameraProviders.Disabled : camera.Provider;
-                var source = camera.Source ?? string.Empty;
-                if (!IsFolderProvider(_cameraProvider))
-                {
-                    if (IsFlirBlackflyProvider(_cameraProvider)
-                        && string.IsNullOrWhiteSpace(camera.SerialNumber)
-                        && !LooksLikeFileSystemPath(source))
-                    {
-                        camera.SerialNumber = source.Trim();
-                    }
-
-                    camera.Source = string.Empty;
-                }
-
-                _cameraSource = IsFolderProvider(_cameraProvider) ? source : string.Empty;
-                _cameraAlias = string.IsNullOrWhiteSpace(camera.Alias) ? $"Camera {camera.Index}" : camera.Alias;
-                _cameraSerialNumber = camera.SerialNumber ?? string.Empty;
-                _cameraOutputDirectory = LayoutCaptureRoot;
-            }
-            finally
-            {
-                _syncingSelectedCamera = false;
-            }
-
-            EnsureCameraMatchesConfig();
         }
 
         private void EnsureClientMatchesConfig()
@@ -2894,31 +2928,41 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 CameraSource = EffectiveCameraSource(),
                 CameraOutputDirectory = CameraOutputDirectoryDisplay,
                 CameraAlias = CameraAlias,
-                CameraSerialNumber = CameraSerialNumber
+                CameraSerialNumber = CameraSerialNumber,
+                CameraNano = IsNanoCameraProvider ? SelectedCamera?.Nano : null
             };
         }
 
-        private void EnsureCameraMatchesConfig()
+        internal CameraConfig GetCameraConfig(LayoutCameraConfig? camera = null)
         {
-            var desired = new CameraConfig(
-                CameraProvider,
-                EffectiveCameraSource(),
-                CameraOutputDirectoryDisplay,
-                alias: CameraAlias,
-                serialNumber: CameraSerialNumber,
-                index: SelectedCamera?.Index ?? 1);
+            // A cycle can use a different camera from the one being edited.
+            return NormalizeCameraConfig(new CameraConfig(
+                camera?.Provider ?? CameraProvider,
+                camera?.Source ?? EffectiveCameraSource(),
+                camera != null ? LayoutCaptureRoot : CameraOutputDirectoryDisplay,
+                _cameraTimeoutMs,
+                camera?.Alias ?? CameraAlias,
+                camera?.SerialNumber ?? CameraSerialNumber,
+                camera?.Index ?? SelectedCamera?.Index ?? 1,
+                camera != null ? camera.Nano : SelectedCamera?.Nano));
+        }
+
+        private void EnsureCameraMatchesConfig(LayoutCameraConfig? camera = null)
+        {
+            var desired = GetCameraConfig(camera);
             if (string.Equals(_camera.Config.Provider, desired.Provider, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(_camera.Config.Source, desired.Source, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(_camera.Config.OutputDirectory, desired.OutputDirectory, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(_camera.Config.Alias, desired.Alias, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(_camera.Config.SerialNumber, desired.SerialNumber, StringComparison.OrdinalIgnoreCase) &&
-                _camera.Config.Index == desired.Index)
+                _camera.Config.Index == desired.Index && _camera.Config.Nano == desired.Nano)
             {
                 return;
             }
 
             _camera.Dispose();
             _camera = _cameraFactory(desired);
+            CameraStatus = "Camera disconnected";
             RaiseConnectionIndicatorPropertiesChanged();
         }
 
@@ -2973,7 +3017,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
             if (!IsFolderProvider(provider))
             {
-                if (IsFlirBlackflyProvider(provider)
+                if (UsesSpinnaker(provider)
                     && string.IsNullOrWhiteSpace(serialNumber)
                     && !LooksLikeFileSystemPath(source))
                 {
@@ -2990,7 +3034,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 config.TimeoutMs,
                 config.Alias,
                 serialNumber,
-                config.Index);
+                config.Index,
+                provider == Comms.CameraProviders.TeledyneNano ? config.Nano : null);
         }
 
         private bool RequiresConnectedPlcForWrites()
@@ -3012,6 +3057,9 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
         private static bool IsFolderProvider(string? provider)
             => string.Equals(provider, BrakeDiscInspector_GUI_ROI.Comms.CameraProviders.Folder, StringComparison.OrdinalIgnoreCase);
+
+        private static bool UsesSpinnaker(string? provider)
+            => IsFlirBlackflyProvider(provider) || provider == Comms.CameraProviders.TeledyneNano;
 
         private static bool IsFlirBlackflyProvider(string? provider)
             => string.Equals(provider, BrakeDiscInspector_GUI_ROI.Comms.CameraProviders.FlirBlackfly, StringComparison.OrdinalIgnoreCase);

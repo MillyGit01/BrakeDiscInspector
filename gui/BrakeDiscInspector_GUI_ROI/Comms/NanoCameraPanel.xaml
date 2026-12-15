@@ -1,0 +1,59 @@
+<UserControl x:Class="BrakeDiscInspector_GUI_ROI.Comms.NanoCameraPanel"
+             Foreground="{DynamicResource UI.Brush.Foreground}"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <StackPanel>
+        <DockPanel LastChildFill="True" Margin="0,0,0,4">
+            <ui:Button DockPanel.Dock="Right" Content="Buscar Nano"
+                       Style="{StaticResource LayoutIconTextButtonStyle}"
+                       Tag="{x:Static ui:SymbolRegular.Search24}"
+                       Command="{Binding DiscoverNanoCommand}" />
+            <TextBlock Text="Teledyne DALSA · GigE" FontWeight="SemiBold"
+                       VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+        </DockPanel>
+        <ItemsControl ItemsSource="{Binding NanoDevices}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <ui:Button Style="{StaticResource AppButtonStyle}" Margin="0,2,0,4"
+                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                               Command="{Binding DataContext.SelectNanoCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                               CommandParameter="{Binding}">
+                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                    </ui:Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid Margin="0,6,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Exposición (µs)" Style="{StaticResource CommsFieldLabelStyle}" />
+                <TextBox Text="{Binding NanoExposureUs, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Exposición en microsegundos" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Ganancia" Style="{StaticResource CommsFieldLabelStyle}" />
+                <TextBox Text="{Binding NanoGain, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Ganancia" />
+            </StackPanel>
+        </Grid>
+        <TextBlock Margin="0,5,0,8" Opacity="0.8" TextWrapping="Wrap"
+                   Text="Deja los campos vacíos para usar los valores de la cámara. Cierra la conexión en SpinView antes de probar." />
+        <WrapPanel>
+            <ui:Button Content="Probar captura" Margin="0,0,6,4"
+                       Style="{StaticResource LayoutIconTextButtonStyle}" Tag="{x:Static ui:SymbolRegular.Camera24}"
+                       ToolTip="Captura solo esta cámara, sin activar el PLC ni las luces."
+                       Command="{Binding PreviewNanoCommand}" />
+            <ui:Button Content="Desconectar" Margin="0,0,0,4"
+                       Style="{StaticResource AppButtonStyle}" Command="{Binding DisconnectCameraCommand}" />
+        </WrapPanel>
+        <TextBlock Text="{Binding NanoMessage}" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding CameraStatus}" TextWrapping="Wrap" Opacity="0.85" />
+        <Image Source="{Binding NanoPreview}" MaxHeight="185" Stretch="Uniform" Margin="0,4,0,0"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+    </StackPanel>
+</UserControl>

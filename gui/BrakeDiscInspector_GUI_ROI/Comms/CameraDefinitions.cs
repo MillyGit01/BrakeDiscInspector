@@ -11,7 +11,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             int timeoutMs = 5000,
             string alias = "",
             string serialNumber = "",
-            int index = 1)
+            int index = 1,
+            NanoSettings? nano = null)
         {
             Provider = string.IsNullOrWhiteSpace(provider) ? CameraProviders.Disabled : provider.Trim();
             Source = source?.Trim() ?? string.Empty;
@@ -20,6 +21,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             Index = Math.Max(1, Math.Min(4, index));
             Alias = string.IsNullOrWhiteSpace(alias) ? $"Camera {Index}" : alias.Trim();
             SerialNumber = serialNumber?.Trim() ?? string.Empty;
+            Nano = nano;
         }
 
         public string Provider { get; }
@@ -33,6 +35,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         public string Alias { get; }
 
         public string SerialNumber { get; }
+
+        public NanoSettings? Nano { get; }
 
         public int Index { get; }
 
@@ -93,6 +97,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         public const string Disabled = "Disabled";
         public const string Folder = "Folder";
         public const string FlirBlackfly = "FlirBlackfly";
+        public const string TeledyneNano = "Teledyne Nano";
         public const string Cognex = "Cognex";
 
         public static readonly string[] All =
@@ -100,6 +105,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             Disabled,
             Folder,
             FlirBlackfly,
+            TeledyneNano,
             Cognex
         };
     }

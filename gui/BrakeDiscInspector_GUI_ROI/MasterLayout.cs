@@ -135,6 +135,9 @@ namespace BrakeDiscInspector_GUI_ROI
         private string _source = string.Empty;
         private bool _enabled = true;
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Comms.NanoSettings? Nano { get; set; }
+
         public int Index
         {
             get => _index;
@@ -240,6 +243,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 Index = Index,
                 Alias = Alias,
                 SerialNumber = SerialNumber,
+                Nano = Nano,
                 Provider = Provider,
                 Source = Source,
                 Enabled = Enabled

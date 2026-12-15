@@ -6,6 +6,105 @@ using BrakeDiscInspector_GUI_ROI.Comms;
 public sealed class CommsViewModelTests
 {
     [Fact]
+    public async Task NanoProviderIsAvailableWithoutLoadingSdkAndRequiresASelector()
+    {
+        Assert.Contains(CameraProviders.TeledyneNano, CameraProviders.All);
+        using var camera = CameraClientFactory.Create(new CameraConfig(CameraProviders.TeledyneNano, "", ""));
+        Assert.IsType<SpinnakerCameraClient>(camera);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => camera.ConnectAsync());
+        Assert.Contains("Buscar Nano", error.Message);
+        Assert.False(camera.IsConnected);
+    }
+
+    [Fact]
+    public void NanoSelectorAcceptsOnlyMatchingSerialOrIpAndFiltersOtherCameras()
+    {
+        Assert.True(NanoDevice.IsNano("Teledyne DALSA", "Nano-M2590"));
+        Assert.True(NanoDevice.IsNano("DALSA", "Genie Nano-M2590"));
+        Assert.False(NanoDevice.IsNano("Teledyne FLIR", "BFS-PGE-120S4M"));
+        Assert.False(NanoDevice.IsNano("Other", "Nano-M2590"));
+        var camera = new NanoDevice("Nano-M2590", "S123", "192.0.2.15");
+        Assert.True(camera.Matches(" s123 "));
+        Assert.True(camera.Matches("192.0.2.15"));
+        Assert.False(camera.Matches(""));
+        Assert.False(camera.Matches("S1234"));
+        Assert.False(camera.Matches("Nano-M2590"));
+    }
+
+    [Fact]
+    public void NanoOverridesAreOptionalAndSupportDecimalComma()
+    {
+        var defaults = new NanoSettings().Parse();
+        Assert.Null(defaults.Exposure);
+        Assert.Null(defaults.Gain);
+        var settings = new NanoSettings("11150", "1,5").Parse();
+        Assert.Equal(11150d, settings.Exposure);
+        Assert.Equal(1.5d, settings.Gain);
+        Assert.Throws<InvalidOperationException>(() => new NanoSettings("bad").Parse());
+        Assert.Throws<InvalidOperationException>(() => new NanoSettings("", "NaN").Parse());
+    }
+
+    [Fact]
+    public async Task NanoEditorSavesSettingsAndPreviewsOnlySelectedDeviceWithoutPlcWrites()
+    {
+        var plc = new RecordingPlcClient(new PlcConfig("localhost", 0, 1), isConnected: true);
+        CommsSettingsSnapshot? saved = null;
+        var captured = new List<CameraConfig>();
+        var displayed = new List<CameraFrame>();
+        using var vm = new CommsViewModel(plc.Config, "S7", (_, _) => plc,
+            new CameraConfig(CameraProviders.Folder, @"C:\Photos", "", timeoutMs: 2345),
+            config => new PreviewClient(config, captured),
+            (snapshot, _) => { saved = snapshot; return Task.CompletedTask; }, null, 100, true, false, false,
+            displayFrameAsync: (frame, _) => { displayed.Add(frame); return Task.CompletedTask; });
+        vm.AddCameraCommand.Execute(null);
+        vm.CameraProvider = CameraProviders.TeledyneNano;
+        vm.SelectNanoCommand.Execute(new NanoDevice("Nano-M2590", "S42", "192.0.2.42"));
+        vm.NanoExposureUs = "11150";
+        vm.NanoGain = "1,5";
+        vm.SaveSettingsCommand.Execute(null);
+        Assert.Equal("S42", saved?.CameraSerialNumber);
+        Assert.Equal(new NanoSettings("11150", "1,5"), saved?.CameraNano);
+        Assert.Equal("", saved?.CameraSource);
+        var clone = vm.LayoutCameras[1].Clone();
+        Assert.Equal(saved?.CameraNano, clone.Nano);
+        Assert.Null(vm.LayoutCameras[0].Nano);
+        vm.SelectedCamera = vm.LayoutCameras[0];
+        Assert.False(vm.IsNanoCameraProvider);
+        Assert.Equal(@"C:\Photos", vm.CameraSource);
+        vm.SelectedCamera = vm.LayoutCameras[1];
+        Assert.True(vm.IsNanoCameraProvider);
+        await vm.PreviewNanoAsync();
+        var capture = Assert.Single(captured);
+        Assert.Equal("S42", capture.SerialNumber);
+        Assert.Equal(2345, capture.TimeoutMs);
+        Assert.Equal(2, capture.Index);
+        Assert.Equal(clone.Nano, capture.Nano);
+        Assert.NotNull(vm.NanoPreview);
+        Assert.Same(vm.NanoPreview, Assert.Single(displayed).Pixels);
+        Assert.Empty(plc.WriteHistory);
+        Assert.Empty(plc.TurningTableHistory);
+        vm.CameraSerialNumber = "S43";
+        Assert.Null(vm.NanoPreview);
+    }
+
+    private sealed class PreviewClient(CameraConfig config, List<CameraConfig> captured) : ICameraClient
+    {
+        public CameraConfig Config => config;
+        public bool IsConnected { get; private set; }
+        public Task ConnectAsync(CancellationToken ct = default) { IsConnected = true; return Task.CompletedTask; }
+        public Task DisconnectAsync() { IsConnected = false; return Task.CompletedTask; }
+        public Task<CameraFrame> AcquireAsync(CancellationToken ct = default)
+            => throw new InvalidOperationException("Preview should use the in-memory path.");
+        public Task<CameraFrame> AcquireForInspectionAsync(CancellationToken ct)
+        {
+            captured.Add(config);
+            var pixels = SpinnakerCameraClient.CopyMono8Frame(new { Width = 2, Height = 1, Stride = 2, ManagedData = new byte[] { 1, 2 } });
+            return Task.FromResult(new CameraFrame("", DateTimeOffset.UtcNow, config.Provider, pixels));
+        }
+        public void Dispose() => IsConnected = false;
+    }
+
+    [Fact]
     public async Task PlcMenuTogglesOnlyTheSelectedLampAndCanReleaseAll()
     {
         var config = new PlcConfig("localhost", 0, 1);
@@ -148,6 +247,7 @@ public sealed class CommsViewModelTests
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(new[] { ("front.png", true, false), ("back.png", true, false) }, frames.ToArray());
+        Assert.Equal("front", vm.CameraAlias);
         var finalSignals = await plc.ReadAsync();
         Assert.False(finalSignals[PlcSignalId.Busy]);
         Assert.False(finalSignals[PlcSignalId.Error]);
@@ -155,6 +255,43 @@ public sealed class CommsViewModelTests
         Assert.Equal(expectedOk, finalSignals[PlcSignalId.ResultOk]);
         Assert.Equal(!expectedOk, finalSignals[PlcSignalId.ResultNg]);
         Assert.Equal(expectedOk ? "Cycle finished: OK" : "Cycle finished: NG", vm.CycleStatus);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CameraCycle_DisplaysUninspectedCapturesAndDoesNotReloadInspectedFrames(bool inspect)
+    {
+        var config = new PlcConfig("localhost", 0, 1);
+        var plc = new RecordingPlcClient(config, isConnected: true);
+        var displayed = new List<string>();
+        var inspected = new List<string>();
+        using var vm = new CommsViewModel(config, "S7", (_, _) => plc,
+            new CameraConfig(CameraProviders.TeledyneNano, "", "", alias: "Nano", serialNumber: "S42"),
+            camera => new FrameCameraClient(camera), null, null, 100, false, false, inspect,
+            inspectFrameAsync: (frame, _) => { inspected.Add(frame.FilePath); return Task.FromResult<bool?>(true); },
+            displayFrameAsync: (frame, _) => { displayed.Add(frame.FilePath); return Task.CompletedTask; });
+
+        await vm.AcquireImageCycleAsync();
+        Assert.Equal("Nano.png", vm.LastAcquiredImagePath);
+        Assert.Equal(inspect ? Array.Empty<string>() : new[] { "Nano.png" }, displayed);
+        Assert.Equal(inspect ? new[] { "Nano.png" } : Array.Empty<string>(), inspected);
+    }
+
+    [Theory]
+    [InlineData(0, 1154, 693, 2592, 2048)]
+    [InlineData(90, 1154, 693, 2592, 2048)]
+    [InlineData(180, 1154, 693, 2592, 2048)]
+    [InlineData(270, 1154, 693, 2592, 2048)]
+    [InlineData(90, 640, 960, 2592, 2048)]
+    [InlineData(90, 1280, 720, 600, 900)]
+    public void RotatedCanvasFitsWholeImage(int angle, double width, double height, double iw, double ih)
+    {
+        var scale = Math.Min(width / iw, height / ih) * MainWindow.RotatedFitScale(width, height, iw, ih, angle);
+        var drawnWidth = scale * (angle % 180 == 0 ? iw : ih);
+        var drawnHeight = scale * (angle % 180 == 0 ? ih : iw);
+        Assert.True(drawnWidth <= width + 0.001 && drawnHeight <= height + 0.001);
+        Assert.True(Math.Abs(drawnWidth - width) < 0.001 || Math.Abs(drawnHeight - height) < 0.001);
     }
 
     private sealed class FrameCameraClient(CameraConfig config) : ICameraClient

@@ -102,12 +102,25 @@ Supported providers:
 - `Disabled`: no acquisition.
 - `Folder`: development provider that copies the next image from a folder into the capture output directory.
 - `FlirBlackfly`: FLIR/Teledyne Blackfly S acquisition through Spinnaker software trigger.
+- `Teledyne Nano`: Teledyne DALSA Nano GigE cameras with Mono8 and SingleFrame acquisition. Tested with Nano-M2590 and Spinnaker 4.3 x64.
 - `Cognex`: placeholder for the selected Cognex SDK/protocol wiring.
 
-`Folder` is the safe no-hardware path for integration testing. The GUI enables the camera `Source` selector for `Folder` and `FlirBlackfly`:
+The GUI uses a source folder for simulated capture and a hardware selector for Spinnaker devices.
 
 - For `Folder`, use the `Browse` button and point `Source` to a folder of sample images.
-- For `FlirBlackfly`, `Source` is optional. Leave it empty to use the first detected Blackfly, or set it to the camera serial/IP. The current validated camera is `BFS-PGE-120S4M-CS`, serial `25103916`, IP `192.168.1.15`.
+- For `FlirBlackfly`, enter the camera serial/IP in the serial field. The current validated camera is `BFS-PGE-120S4M-CS`, serial `25103916`, IP `192.168.1.15`.
+
+### Teledyne Nano
+
+1. Connect the Nano over Ethernet. Verify the camera subnet and release control in SpinView.
+2. Open **Conexiones → Camera → Setup**. Select the existing slot or use **Add camera**. Choose **Teledyne Nano**.
+3. Use **Buscar Nano** and click the matching model, serial and IP. Alternatively, enter the serial or IPv4 address. A serial stays valid after an IP change. A blank selector cannot open a camera.
+4. Leave exposure and gain blank to use the camera settings. Overrides use microseconds and the camera's current gain units. **Probar captura** connects the selected camera and shows a fresh frame without running a PLC cycle, lighting or inspection. Check the applied settings in the status line.
+5. **Save comms** saves the startup camera. Save the active recipe as well to retain its entire camera list when layout autosave is off. **Desconectar** releases the camera for SpinView and restores the session settings. The inspector does not change the IP or save a device user set.
+
+The Nano takes a single exposure on acquisition start with frame triggering off. Inspection uses the frozen Mono8 image in memory. A file capture uses a PNG in the camera folder.
+
+### Folder and Blackfly examples
 
 ```json
 "Camera": {
@@ -150,6 +163,7 @@ Real Cognex acquisition requires the selected Cognex SDK/protocol adapter before
 ## UI behavior
 - The communications panel can run against the simulated PLC and `Folder` camera without hardware.
 - `AutoConnectOnStartup` controls whether the GUI connects automatically.
-- `AutoRunInspectionOnTrigger` controls whether a PLC start edge loads the acquired image and evaluates enabled inspection ROIs.
+- Captures and Nano previews update the main canvas. With `AutoRunInspectionOnTrigger` off, new frames clear previous scores and heatmaps without evaluating ROIs. When enabled, the inspection path displays the image once and evaluates the enabled ROIs.
+- The 90° control in the zoom bar turns the image, ROI overlays and heatmaps together. It keeps the selected orientation for subsequent frames in the session. Saved images, recipe coordinates and inference inputs remain unchanged.
 - `RequirePartPresent` requires the PLC `Part present` signal before accepting a start edge.
-- Provider changes rebuild the camera client; the `Source` field is meaningful for `Folder` and optional for `FlirBlackfly`.
+- Provider changes rebuild the camera client. New Spinnaker configurations use `SerialNumber` for the serial or IP. Legacy non-path `Source` selectors are migrated when the serial field is empty.

@@ -77,6 +77,7 @@ namespace BrakeDiscInspector_GUI_ROI
             public string OutputDirectory { get; set; } = string.Empty;
             public string Alias { get; set; } = "Camera 1";
             public string SerialNumber { get; set; } = string.Empty;
+            public Comms.NanoSettings? Nano { get; set; }
             public int TimeoutMs { get; set; } = 5000;
         }
     }
@@ -293,6 +294,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
                 if (source.Comms.Camera != null)
                 {
+                    target.Comms.Camera.Nano = source.Comms.Camera.Nano;
                     if (!string.IsNullOrWhiteSpace(source.Comms.Camera.Provider))
                     {
                         target.Comms.Camera.Provider = source.Comms.Camera.Provider;

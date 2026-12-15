@@ -9,6 +9,7 @@
         xmlns:workflow="clr-namespace:BrakeDiscInspector_GUI_ROI.Workflow"
         xmlns:views="clr-namespace:BrakeDiscInspector_GUI_ROI.Views"
         xmlns:conv="clr-namespace:BrakeDiscInspector_GUI_ROI.Converters"
+        xmlns:comms="clr-namespace:BrakeDiscInspector_GUI_ROI.Comms"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         x:Class="BrakeDiscInspector_GUI_ROI.MainWindow"
@@ -252,7 +253,12 @@
         <KeyBinding Key="F5" Command="NavigationCommands.Refresh" />
     </Window.InputBindings>
 
+    <!-- The outer grid always reports the unscaled client area, even on a different monitor. -->
+    <Grid x:Name="InspectorViewport" SizeChanged="InspectorViewport_SizeChanged">
     <Grid x:Name="RootGrid">
+        <Grid.LayoutTransform>
+            <ScaleTransform x:Name="InspectorScale" />
+        </Grid.LayoutTransform>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -344,9 +350,9 @@
                                Style="{StaticResource AppButtonStyle}" Margin="0,0,8,0"
                                ToolTip="Abrir el dashboard (Ctrl+Mayús+D)"/>
                     <ui:ToggleSwitch x:Name="CompactModeSwitch"
-                                     Content="Compact mode"
+                                     Content="Modo compacto"
                                      IsChecked="{Binding IsCompactModeEnabled, Mode=TwoWay, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                     ToolTip="Use compact canvas controls for TV presentations"
+                                     ToolTip="Ajustar toda la interfaz a la pantalla conservando las proporciones"
                                      Margin="0,0,12,0"
                                      VerticalAlignment="Center"/>
 
@@ -1994,7 +2000,7 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,0,0">
-                                    <TextBlock Text="Serial number" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                    <TextBlock Text="{Binding CameraSelectorLabel}" Style="{StaticResource CommsFieldLabelStyle}"/>
                                     <TextBox Text="{Binding CameraSerialNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                 </StackPanel>
 
@@ -2003,8 +2009,10 @@
                                                      IsChecked="{Binding AutoRunInspection, Mode=TwoWay}"/>
                                 </StackPanel>
 
+                                <comms:NanoCameraPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,10,0,0"
+                                    Visibility="{Binding IsNanoCameraProvider, Converter={StaticResource BoolToVisibility}}"/>
                                 <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,10,0,0"
-                                      IsEnabled="{Binding IsCameraSourceEditable}">
+                                      Visibility="{Binding IsFolderCameraProvider, Converter={StaticResource BoolToVisibility}}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
@@ -2857,12 +2865,14 @@
                                         </StackPanel>
 
                                         <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,0,0">
-                                            <TextBlock Text="Serial number" Style="{StaticResource CommsFieldLabelStyle}"/>
+                                            <TextBlock Text="{Binding CameraSelectorLabel}" Style="{StaticResource CommsFieldLabelStyle}"/>
                                             <TextBox Text="{Binding CameraSerialNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                                         </StackPanel>
 
+                                        <comms:NanoCameraPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,10,0,0"
+                                            Visibility="{Binding IsNanoCameraProvider, Converter={StaticResource BoolToVisibility}}"/>
                                         <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,10,0,0"
-                                              IsEnabled="{Binding IsCameraSourceEditable}">
+                                              Visibility="{Binding IsFolderCameraProvider, Converter={StaticResource BoolToVisibility}}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
@@ -3183,10 +3193,6 @@
                     <TextBlock x:Name="DashboardPage" Text="Resumen de inspección" TextTrimming="CharacterEllipsis" Style="{DynamicResource Dashboard.PageTitle}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{DynamicResource Dashboard.ToolbarButton}" Click="DashboardCompact_Click" Margin="0,0,6,0"
-                            ToolTip="Cambiar el tamaño de los controles del visor" AutomationProperties.Name="Modo compacto del visor">
-                        <ui:SymbolIcon Symbol="ZoomOut24" FontSize="16"/>
-                    </Button>
                     <Button x:Name="DashboardThemeButton" MinWidth="122" Style="{DynamicResource Dashboard.ToolbarButton}" Click="DashboardTheme_Click"
                             Margin="0,0,6,0" ToolTip="Cambiar tema claro u oscuro" AutomationProperties.Name="Cambiar tema">
                         <StackPanel Orientation="Horizontal"><ui:SymbolIcon x:Name="DashboardThemeIcon" FontSize="15" VerticalAlignment="Center"/>
@@ -3221,6 +3227,7 @@
                               RenderTransformOrigin="0.5,0.5">
                             <Grid.RenderTransform>
                                 <TransformGroup>
+                                    <RotateTransform x:Name="CanvasViewRotation"/>
                                     <ScaleTransform x:Name="CanvasZoomScaleTransform" ScaleX="1" ScaleY="1"/>
                                     <TranslateTransform x:Name="CanvasZoomTranslateTransform" X="0" Y="0"/>
                                 </TransformGroup>
@@ -3287,7 +3294,7 @@
                         </StackPanel>
                     </Grid>
                 </AdornerDecorator>
-                <Border x:Name="DashboardEmptyViewer" Grid.Row="1" IsHitTestVisible="False" Margin="0,8,0,0"
+                <Border x:Name="DashboardEmptyViewer" Grid.Row="1" Margin="0,8,0,0"
                         Background="{DynamicResource Dashboard.Brush.Panel}" BorderBrush="{DynamicResource Dashboard.Brush.Stroke}" BorderThickness="1">
                     <Border.Style>
                         <Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
@@ -3300,6 +3307,9 @@
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <ui:SymbolIcon Symbol="Camera24" FontSize="32" Foreground="{DynamicResource Dashboard.Brush.Accent}" HorizontalAlignment="Center"/>
                         <TextBlock Text="Esperando imagen" FontSize="19" Margin="0,8,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource Dashboard.Brush.Ink}"/>
+                        <ui:Button Content="Abrir captura" Margin="0,14,0,0" HorizontalAlignment="Center"
+                                   Style="{StaticResource LayoutIconTextButtonStyle}" Tag="{x:Static ui:SymbolRegular.FolderOpen24}"
+                                   ToolTip="Ver una captura guardada sin iniciar una inspección" Click="BtnLoadImage_Click"/>
                     </StackPanel>
                 </Border>
 
@@ -3370,9 +3380,14 @@
                 </Border>
 
                 <Grid x:Name="ZoomHudOverlay" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top"
-                      Margin="0,18,0,0" Panel.ZIndex="950"
-                      Visibility="{Binding IsImageLoaded, ElementName=RootWindow, Converter={StaticResource BoolToVisibility}}">
-                    <Border x:Name="ZoomHUD" Style="{StaticResource CanvasToolPanel}">
+                      Margin="0,18,0,0" Panel.ZIndex="950">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="ZoomHUD" Style="{StaticResource CanvasToolPanel}"
+                            HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,0,6,0"
+                            Visibility="{Binding IsImageLoaded, ElementName=RootWindow, Converter={StaticResource BoolToVisibility}}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource CanvasGrip}"/>
                             <ui:Button Content="−" ToolTip="Alejar" AutomationProperties.Name="Alejar"
@@ -3387,11 +3402,27 @@
                             <ui:Button Content="›" ToolTip="Desplazar a la derecha" AutomationProperties.Name="Desplazar a la derecha"
                                        Style="{StaticResource CanvasOverlayIconButtonStyle}" Click="CanvasPanRight_Click"
                                        Width="23" Height="24" MinWidth="0" MinHeight="0" FontSize="16" Margin="0,0,2,0"/>
+                            <ui:Button x:Name="RotateViewButton" ToolTip="Girar la vista 90° a la derecha" AutomationProperties.Name="Girar la vista 90° a la derecha"
+                                       Style="{StaticResource CanvasOverlayIconButtonStyle}" Click="CanvasRotate_Click"
+                                       Width="48" Height="24" MinWidth="0" MinHeight="0" Margin="0,0,2,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="↻" FontFamily="Segoe UI Symbol" FontSize="16" VerticalAlignment="Center"/>
+                                    <TextBlock Text="90°" FontSize="11" Margin="3,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ui:Button>
                             <ui:Button Content="Ajustar" ToolTip="Ajustar imagen al visor" AutomationProperties.Name="Ajustar imagen al visor"
                                        Style="{StaticResource CanvasOverlayIconButtonStyle}" Click="CanvasFit_Click"
                                        Width="44" Height="24" MinWidth="0" MinHeight="0" FontSize="11" Margin="0,0,2,0"/>
                             <TextBlock x:Name="ZoomLevelText" Text="100%" Margin="3,0" VerticalAlignment="Center" FontSize="11"/>
                         </StackPanel>
+                    </Border>
+                    <Border x:Name="CompactModePanel" Grid.Column="1" Style="{StaticResource CanvasToolPanel}"
+                            HorizontalAlignment="Center" VerticalAlignment="Top">
+                        <ToggleButton x:Name="CanvasCompactToggle" Style="{StaticResource CanvasLayerRow}"
+                                      Content="Modo compacto" FontWeight="SemiBold" MinWidth="138"
+                                      AutomationProperties.Name="Modo compacto"
+                                      ToolTip="Ajustar toda la interfaz a la pantalla conservando las proporciones"
+                                      IsChecked="{Binding IsCompactModeEnabled, ElementName=RootWindow, Mode=TwoWay}"/>
                     </Border>
                 </Grid>
 
@@ -3659,5 +3690,6 @@
                 </StackPanel>
             </Border>
         </Grid>
+    </Grid>
     </Grid>
 </Window>

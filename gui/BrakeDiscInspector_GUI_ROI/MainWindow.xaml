@@ -870,6 +870,10 @@
                                 Visibility="{Binding RoiPanelMode, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Converter={StaticResource RoiPanelModeToVisibility}, ConverterParameter=Master}"
                                 d:Visibility="Collapsed">
                         <StackPanel x:Name="MasterDefaultPanel" Visibility="Visible">
+                            <CheckBox x:Name="SingleMasterSwitch" Content="Usar solo el máster 1" Margin="4,2,0,6"
+                                      ToolTip="Desplaza todas las ROI en X e Y. Mantiene su ángulo y tamaño. Guarda la receta para conservar este modo."
+                                      Click="SingleMasterSwitch_Click"/>
+                            <TextBlock x:Name="MasterReadinessText" Margin="4,0,4,10" TextWrapping="Wrap" FontSize="13"/>
                             <GroupBox x:Name="MasterRoiGroup" Header="Master ROI">
                                 <views:DashboardEditorGrid Margin="2" MinimumRowWidth="386">
                                     <Grid.ColumnDefinitions>
@@ -902,7 +906,7 @@
                                             </ui:Button>
                                         </WrapPanel>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="2" Margin="0,0,0,6">
+                                    <StackPanel x:Name="Master2Editor" Grid.Column="2" Margin="0,0,0,6">
                                         <TextBlock Text="Master 2" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,6"/>
                                         <TextBlock Text="Shape" Margin="0,0,0,3"/>
                                         <ComboBox x:Name="ComboM2Shape" Style="{StaticResource RoiFormCombo}"

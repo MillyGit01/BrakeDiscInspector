@@ -396,7 +396,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private bool HasInspectionRoi(int index)
         {
-            return GetInspectionSlotModel(index) != null;
+            return MasterRequirements.Valid(GetInspectionSlotModel(index));
         }
 
         private RoiModel? GetInspectionSlotModelClone(int slotIndex)
@@ -1454,7 +1454,7 @@ namespace BrakeDiscInspector_GUI_ROI
         }
 
         private static bool MastersReady(MasterLayout? layout)
-            => layout?.Master1Pattern != null && layout.Master1Search != null;
+            => layout != null && MasterRequirements.Valid(layout.Master1Pattern) && MasterRequirements.Valid(layout.Master1Search);
 
         private bool TrySeedMastersBaselineForCurrentImage(string reason, bool force = false)
         {
@@ -1478,6 +1478,12 @@ namespace BrakeDiscInspector_GUI_ROI
             else
             {
                 InspLog($"[Seed-M] Same image key='{key}', keep current masters baseline.");
+            }
+
+            if (_layout.SingleMaster)
+            {
+                _mastersSeededForImage = MastersReady(_layout);
+                return _mastersSeededForImage;
             }
 
             var (baselineM1, baselineM2, fromFixed) = GetMastersBaselineSnapshot();
@@ -1550,11 +1556,11 @@ namespace BrakeDiscInspector_GUI_ROI
                 return false;
             }
 
-            if (requireMasters && !MastersReady(_layout))
+            if (requireMasters && !MasterRequirements.Valid(_layout.Master1Pattern))
             {
                 AppendLog($"{prefix} skipped ({context}) Master1 incompleto");
                 LogMasterRoiSnapshot("[master] SaveLayoutGuarded");
-                errorMessage = "Master 1 incompleto.";
+                errorMessage = "Falta el patrón del máster 1.";
                 return false;
             }
 
@@ -2198,7 +2204,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 return false;
             }
 
-            if (!IsFinitePoint(m1Detected) || !IsFinitePoint(m2Detected))
+            if (!IsFinitePoint(m1Detected) || (!_layout.SingleMaster && !IsFinitePoint(m2Detected)))
             {
                 InspLog($"[PLACE] skip non-finite anchors det=({m1Detected.X:0.###},{m1Detected.Y:0.###}) ({m2Detected.X:0.###},{m2Detected.Y:0.###})");
                 _lastInspectionRepositioned = false;
@@ -2680,38 +2686,14 @@ namespace BrakeDiscInspector_GUI_ROI
                 $"[VISCONF][ANALYZE_MASTER][FAIL] key='{imageKey}' file='{fileName}' reason='{reason}' fallback='{fallback}'"));
         }
 
-        private static bool IsRoiSaved(RoiModel? r)
-        {
-            if (r == null) return false;
-
-            static bool finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
-
-            switch (r.Shape)
-            {
-                case RoiShape.Rectangle:
-                    return finite(r.X) && finite(r.Y) && r.Width > 0 && r.Height > 0;
-                case RoiShape.Circle:
-                    return finite(r.CX) && finite(r.CY) && r.R > 0;
-                case RoiShape.Annulus:
-                    return finite(r.CX) && finite(r.CY) && r.R > 0 && r.RInner >= 0 && r.R > r.RInner;
-                default:
-                    return false;
-            }
-        }
+        private static bool IsRoiSaved(RoiModel? r) => MasterRequirements.Valid(r);
 
         private bool HasAllMastersAndInspectionsDefined()
         {
             if (_layout == null)
                 return false;
 
-            if (!IsRoiSaved(_layout.Master1Pattern) || !IsRoiSaved(_layout.Master2Pattern))
-                return false;
-
-            if (!TryGetMasterInspection(1, out var master1Inspection) || !IsRoiSaved(master1Inspection))
-                return false;
-
-            if (!TryGetMasterInspection(2, out var master2Inspection) || !IsRoiSaved(master2Inspection))
-                return false;
+            if (MasterRequirements.Missing(_layout, checkFiles: false).Length != 0) return false;
 
             var savedInspectionRois = CollectSavedInspectionRois();
             return savedInspectionRois.Count > 0;
@@ -2937,13 +2919,13 @@ namespace BrakeDiscInspector_GUI_ROI
                 if (_layout.Master1Pattern != null && _showMaster1PatternOverlay)
                     yield return _layout.Master1Pattern;
 
-                if (_layout.Master2Pattern != null && _showMaster2PatternOverlay)
+                if (!_layout.SingleMaster && _layout.Master2Pattern != null && _showMaster2PatternOverlay)
                     yield return _layout.Master2Pattern;
 
                 if (_layout.Master1Search != null && _showMaster1SearchOverlay)
                     yield return _layout.Master1Search;
 
-                if (_layout.Master2Search != null && _showMaster2SearchOverlay)
+                if (!_layout.SingleMaster && _layout.Master2Search != null && _showMaster2SearchOverlay)
                     yield return _layout.Master2Search;
 
                 for (int index = 1; index <= 4; index++)
@@ -5284,16 +5266,7 @@ namespace BrakeDiscInspector_GUI_ROI
             return GetLayoutNameFromPath(path);
         }
 
-        private static string GetLayoutNameFromPath(string path)
-        {
-            var name = Path.GetFileNameWithoutExtension(path);
-            if (name.EndsWith(".layout", StringComparison.OrdinalIgnoreCase))
-            {
-                name = Path.GetFileNameWithoutExtension(name);
-            }
-
-            return string.IsNullOrWhiteSpace(name) ? "DefaultLayout" : name;
-        }
+        private static string GetLayoutNameFromPath(string path) => MasterLayoutManager.GetLayoutNameFromPath(path);
 
         private void SyncRecipeIdWithLayout(string layoutName)
         {
@@ -5322,7 +5295,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 : GetCurrentLayoutName();
 
             var isReservedLast = string.Equals(layoutName, "last", StringComparison.OrdinalIgnoreCase);
-            var hasLoadedLayout = !isReservedLast && layout != null && MastersReady(layout);
+            var hasLoadedLayout = !isReservedLast && MasterRequirements.Valid(layout?.Master1Pattern);
 
             _workflowViewModel.SetLayoutLoadedState(hasLoadedLayout);
         }
@@ -5937,9 +5910,15 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void UpdateWizardState()
         {
-            bool m1Ready = _layout.Master1Pattern != null && _layout.Master1Search != null;
-            bool m2Ready = _layout.Master2Pattern != null && _layout.Master2Search != null;
-            bool mastersReady = m1Ready && m2Ready;
+            var missing = MasterRequirements.Missing(_layout);
+            bool mastersReady = missing.Length == 0;
+            SingleMasterSwitch.IsChecked = _layout.SingleMaster;
+            Master2Editor.IsEnabled = !_layout.SingleMaster;
+            MasterReadinessText.Text = mastersReady
+                ? (_layout.SingleMaster ? "M1 listo · Solo desplazamiento X e Y" : "M1 y M2 listos")
+                : "Pendiente de configurar · " + missing;
+            BtnAnalyzeMaster.ToolTip = MasterReadinessText.Text;
+            ToolTipService.SetShowOnDisabled(BtnAnalyzeMaster, true);
 
             // Habilitación de tabs por etapas
             EnablePresetsTab(mastersReady || _hasLoadedImage);     // permite la pestaña de inspección tras cargar imagen o completar masters
@@ -5949,10 +5928,10 @@ namespace BrakeDiscInspector_GUI_ROI
                 ResetAnalysisMarks();
             }
 
-            // Botón "Analizar Master" disponible en cuanto M1+M2 estén definidos
             BtnAnalyzeMaster.IsEnabled = mastersReady;
 
             UpdateRoiVisibilityControls();
+            RefreshCreateButtonsEnabled();
         }
 
         private RoiModel? GetCurrentStatePersistedRoi()
@@ -8663,6 +8642,13 @@ namespace BrakeDiscInspector_GUI_ROI
             {
                 return;
             }
+            if (_layout.SingleMaster && ViewModel != null)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (ViewModel.BatchStepId == stepId) await ViewModel.RepositionMastersAsync(imagePath);
+                return;
+            }
+
 
             byte[] bytes;
             try
@@ -9538,9 +9524,9 @@ namespace BrakeDiscInspector_GUI_ROI
             }
 
             AddLayer(_layout.Master1Pattern, "Patrón M1", _showMaster1PatternOverlay, v => _showMaster1PatternOverlay = v);
-            AddLayer(_layout.Master2Pattern, "Patrón M2", _showMaster2PatternOverlay, v => _showMaster2PatternOverlay = v);
+            if (!_layout.SingleMaster) AddLayer(_layout.Master2Pattern, "Patrón M2", _showMaster2PatternOverlay, v => _showMaster2PatternOverlay = v);
             AddLayer(_layout.Master1Search, "Búsqueda M1", _showMaster1SearchOverlay, v => _showMaster1SearchOverlay = v);
-            AddLayer(_layout.Master2Search, "Búsqueda M2", _showMaster2SearchOverlay, v => _showMaster2SearchOverlay = v);
+            if (!_layout.SingleMaster) AddLayer(_layout.Master2Search, "Búsqueda M2", _showMaster2SearchOverlay, v => _showMaster2SearchOverlay = v);
             foreach (var roi in CollectSavedInspectionRois().Where(IsInspectionRoiEnabled))
             {
                 AddLayer(roi, ResolveRoiLabelText(roi) ?? roi.Label ?? "Inspección", IsRoiRoleVisible(roi.Role),
@@ -9596,7 +9582,8 @@ namespace BrakeDiscInspector_GUI_ROI
             }
 
             var role = GetSelectedMasterRole(masterIndex, log: false);
-            return GetMasterRoiForRole(role) == null && !IsMasterCreateDragActive(role);
+            return !(masterIndex == 2 && _layout.SingleMaster) &&
+                !IsRoiSaved(GetMasterRoiForRole(role)) && !IsMasterCreateDragActive(role);
         }
 
         private void RefreshInspectionRoiSlots(IReadOnlyList<RoiModel>? rois = null)
@@ -9809,6 +9796,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
             RefreshInspectionRoiSlots();
             SetActiveInspectionIndex(index);
+            if (_layout.SingleMaster) RefreshMasterReference();
             TryPersistLayout();
 
             DumpUiShapesMap($"save-slot:{index}");
@@ -10305,6 +10293,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
             if (ok)
             {
+                if (_layout.SingleMaster) RefreshMasterReference();
                 UpdateLayoutLoadedState(_layout, _currentLayoutFilePath);
                 RoiDiag($"[dataset-import] layout-save-ok slot={index} path='{_currentLayoutFilePath ?? string.Empty}'");
                 return;
@@ -10386,6 +10375,7 @@ namespace BrakeDiscInspector_GUI_ROI
             }
 
             RefreshInspectionRoiSlots();
+            if (_layout.SingleMaster) RefreshMasterReference();
             RedrawAllRois();
 
             if (!wasActive)
@@ -12844,7 +12834,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
                     _tmpBuffer = null;
                     if (!restoreStateAfterSave)
-                        _state = MasterState.DrawM2_Pattern;
+                        _state = _layout.SingleMaster ? MasterState.Ready : MasterState.DrawM2_Pattern;
                     break;
 
                 case MasterState.DrawM2_Pattern:
@@ -13024,6 +13014,8 @@ namespace BrakeDiscInspector_GUI_ROI
                 return;
             }
 
+            RefreshMasterReference();
+
             var savedSummary = savedRoi != null
                 ? $"{savedRole}: {DescribeRoi(savedRoi)}"
                 : "<sin ROI>";
@@ -13177,6 +13169,9 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private async Task<bool> AnalyzeMastersAsync(bool showFailureDialog, CancellationToken ct = default)
         {
+            if (_layout?.SingleMaster == true)
+                return await AnalyzeSingleMasterAsync(ct);
+
             if (!_mastersSeededForImage)
             {
                 var seeded = TrySeedMastersBaselineForCurrentImage("analyze:precheck", force: false);
@@ -15366,27 +15361,17 @@ namespace BrakeDiscInspector_GUI_ROI
             AppendLog($"[UI] BtnAnalyzeMaster_Click");
             GuiLog.Info($"[AnalyzeMasters] thread={Thread.CurrentThread.ManagedThreadId} checkAccess={Dispatcher.CheckAccess()}");
 
-            // 1) (opcional) snapshot/verificación que ya tienes
-            LogPathSnapshot();
-            if (!await VerifyPathsAndConnectivityAsync())
-            {
-                // CODEX: string interpolation compatibility.
-                AppendLog($"[VERIFY] Falló verificación. Abortando Analyze.");
-                return;
-            }
-
-            // 2) Validaciones rápidas
-            if (string.IsNullOrWhiteSpace(_currentImagePathWin))
+            if (bgrFrame == null || bgrFrame.Empty())
             {
                 UpdateGlobalBadge(DiskStatusBadgeState.Error);
                 Snack($"No hay imagen actual"); // CODEX: string interpolation compatibility.
                 return;
             }
-            if (_layout.Master1Pattern == null || _layout.Master1Search == null ||
-                _layout.Master2Pattern == null || _layout.Master2Search == null)
+            var missing = MasterRequirements.Missing(_layout);
+            if (missing.Length != 0)
             {
                 UpdateGlobalBadge(DiskStatusBadgeState.Error);
-                Snack($"Faltan ROIs Master"); // CODEX: string interpolation compatibility.
+                Snack("Pendiente de configurar · " + missing);
                 return;
             }
 
@@ -15394,7 +15379,7 @@ namespace BrakeDiscInspector_GUI_ROI
             SyncPresetFromUI();
 
             // 5) Lanzar análisis
-            _ = AnalyzeMastersAsync(showFailureDialog: true);
+            await AnalyzeMastersAsync(showFailureDialog: true);
         }
         // ====== Overlay persistente + Adorner ======
         private void OnRoiChanged(Shape shape, RoiModel roi)
@@ -15713,12 +15698,12 @@ namespace BrakeDiscInspector_GUI_ROI
                 return;
             }
 
-            if (!MastersReady(_layout))
+            if (!MasterRequirements.Valid(_layout.Master1Pattern))
             {
                 // CODEX: string interpolation compatibility.
                 AppendLog($"[layout-save] blocked (Master1 incompleto)");
                 MessageBox.Show(
-                    "Dibuja/guarda Master 1 (Pattern y Search) antes de 'Save Layout'.",
+                    "Dibuja y guarda el patrón del máster 1 antes de guardar la receta.",
                     "Save Layout",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -15737,6 +15722,7 @@ namespace BrakeDiscInspector_GUI_ROI
                 // CODEX: string interpolation compatibility.
                 AppendLog($"[layout] Saving from ROI model snapshot (manual button)"); // CODEX: confirm manual saves never use batch heatmap geometry.
                 SaveLayoutSnapshotToActiveFile(snapshot, "manual button");
+                RefreshMasterReference();
                 AppendLog($"[layout-save] ok -> {_currentLayoutFilePath ?? targetPath}");
                 _workflowViewModel?.SetLayoutName(GetCurrentLayoutName());
                 SyncRecipeIdWithLayout(GetCurrentLayoutName());
@@ -15760,10 +15746,7 @@ namespace BrakeDiscInspector_GUI_ROI
             {
                 var oldLayoutName = GetCurrentLayoutName();
 
-                // 1) First, persist the currently loaded layout before offering a new name.
-                SaveLayoutSnapshotToActiveFile(BuildLayoutSnapshotForSave(), "save-as preflight");
-
-                // 2) Ask the user where to save this layout as a .layout file.
+                // Do not write to the source when the user requests a separate recipe.
                 var layoutsDir = MasterLayoutManager.GetLayoutsFolder(_preset);
                 Directory.CreateDirectory(layoutsDir);
 
@@ -15774,33 +15757,42 @@ namespace BrakeDiscInspector_GUI_ROI
                     DefaultExt = ".layout.json",
                     AddExtension = true,
                     InitialDirectory = layoutsDir,
-                    FileName = "layout.layout.json"
+                    FileName = ""
                 };
 
                 if (dlg.ShowDialog(this) == true)
                 {
                     var finalPath = MasterLayoutManager.EnsureLayoutJsonExtension(dlg.FileName);
 
-                    MasterLayoutManager.SaveAs(_preset, BuildLayoutSnapshotForSave(), finalPath);
                     var newLayoutName = GetLayoutNameFromPath(finalPath);
-
-                    RecipePathHelper.EnsureRecipeFolders(newLayoutName);
-
+                    LayoutFiles.ValidateRecipeName(newLayoutName);
+                    if (File.Exists(finalPath) && !string.Equals(finalPath, dlg.FileName, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException($"Ya existe {Path.GetFileName(finalPath)}. Elige otro nombre.");
+                    var snapshot = BuildLayoutSnapshotForSave();
+                    if (!MasterRequirements.Valid(snapshot.Master1Pattern))
+                        throw new InvalidOperationException("Guarda el patrón M1 antes de guardar la receta.");
+                    var newRoot = RecipePathHelper.GetLayoutFolder(newLayoutName);
                     if (!string.Equals(oldLayoutName, newLayoutName, StringComparison.OrdinalIgnoreCase))
                     {
-                        try
-                        {
-                            var oldRoot = RecipePathHelper.GetLayoutFolder(oldLayoutName);
-                            var newRoot = RecipePathHelper.GetLayoutFolder(newLayoutName);
-
-                            CopyDirectory(Path.Combine(oldRoot, "Master"), Path.Combine(newRoot, "Master"));
-                            CopyDirectory(Path.Combine(oldRoot, "Cameras"), Path.Combine(newRoot, "Cameras"));
-                        }
-                        catch (Exception copyEx)
-                        {
-                            AppendLog($"[layout] Failed to clone dataset/master folders: {copyEx.Message}");
-                        }
+                        if (Directory.Exists(newRoot) && Directory.EnumerateFileSystemEntries(newRoot).Any())
+                            throw new IOException($"Ya hay datos en {newRoot}. Elige un nombre nuevo para no mezclarlos.");
+                        var oldRoot = RecipePathHelper.GetLayoutFolder(oldLayoutName);
+                        CopyDirectory(Path.Combine(oldRoot, "Master"), Path.Combine(newRoot, "Master"));
+                        CopyDirectory(Path.Combine(oldRoot, "Cameras"), Path.Combine(newRoot, "Cameras"));
                     }
+                    RecipePathHelper.EnsureRecipeFolders(newLayoutName);
+                    string? OwnPattern(string? path)
+                    {
+                        if (string.IsNullOrEmpty(path)) return path;
+                        var copy = Path.Combine(newRoot, "Master", Path.GetFileName(path));
+                        if (!File.Exists(copy) && File.Exists(path)) File.Copy(path, copy);
+                        return File.Exists(copy) ? copy : path;
+                    }
+                    snapshot.Master1PatternImagePath = OwnPattern(snapshot.Master1PatternImagePath);
+                    snapshot.Master2PatternImagePath = OwnPattern(snapshot.Master2PatternImagePath);
+                    MasterLayoutManager.SaveAs(_preset, snapshot, finalPath);
+                    _layout.Master1PatternImagePath = snapshot.Master1PatternImagePath;
+                    _layout.Master2PatternImagePath = snapshot.Master2PatternImagePath;
 
                     _currentLayoutFilePath = finalPath;
                     _workflowViewModel?.SetLayoutName(newLayoutName);
@@ -15811,6 +15803,8 @@ namespace BrakeDiscInspector_GUI_ROI
                     EnsureInspectionDatasetStructure();
                     SyncCommsWithCurrentLayout();
 
+                    RefreshMasterReference();
+                    Snack($"Receta guardada · {newLayoutName}");
                     AppendLog($"[layout] Saved as '{finalPath}'");
                 }
             }
@@ -15835,6 +15829,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
             var snapshot = new MasterLayout
             {
+                SingleMaster = source.SingleMaster,
                 Master1Pattern = CloneRoiForSave(source.Master1Pattern),
                 Master1PatternImagePath = source.Master1PatternImagePath,
                 Master1Search = CloneRoiForSave(source.Master1Search),
@@ -15871,7 +15866,9 @@ namespace BrakeDiscInspector_GUI_ROI
             snapshot.Analyze.FeatureM2 = source.Analyze?.FeatureM2 ?? _analyzeFeatureM2;
             snapshot.Analyze.ThrM1 = source.Analyze?.ThrM1 ?? _analyzeThrM1;
             snapshot.Analyze.ThrM2 = source.Analyze?.ThrM2 ?? _analyzeThrM2;
-
+            snapshot.Analyze.RotRange = source.Analyze.RotRange;
+            snapshot.Analyze.ScaleMin = source.Analyze.ScaleMin;
+            snapshot.Analyze.ScaleMax = source.Analyze.ScaleMax;
             snapshot.Ui.HeatmapOverlayOpacity = _heatmapOverlayOpacity;
             snapshot.Ui.HeatmapGain = _heatmapGain;
             snapshot.Ui.HeatmapGamma = _heatmapGamma;
@@ -15991,7 +15988,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
                 using var layoutIo = ViewModel?.BeginLayoutIo("load-layout");
 
-                var selectedPath = MasterLayoutManager.EnsureLayoutJsonExtension(dlg.FileName);
+                var selectedPath = LayoutFiles.ResolveForLoad(dlg.FileName);
                 var loaded = MasterLayoutManager.LoadFromFile(selectedPath);
                 ApplyLayout(loaded ?? new MasterLayout(), "manual-load", selectedPath);
                 _dataRoot = EnsureDataRoot();
@@ -17505,7 +17502,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     ClearAnalysisCentersForRemovedRoi(role);
                     AppendLog($"[align] cleared {role}");
                     RedrawOverlaySafe();
-                    UpdateWizardState();
+                    RefreshMasterReference();
                     Snack($"{role} eliminado.");
                     GuiLog.Info($"[master] RemoveFor CLEARED role={role}");
                 }
@@ -17779,7 +17776,7 @@ namespace BrakeDiscInspector_GUI_ROI
             {
                 if (!hasTarget)
                 {
-                    Snack("No hay ROI que editar para este slot.");
+                    Snack("Usa + para dibujar primero el patrón o la búsqueda seleccionada de M1.");
                     GuiLog.Info($"[master] BtnEditM1_Click NO-ROI targetRole={targetRole} hasPattern={hasPattern} hasSearch={hasSearch}");
                     return;
                 }
@@ -17812,7 +17809,6 @@ namespace BrakeDiscInspector_GUI_ROI
                 SetEditModeActive(_editingM2);
                 UpdateMasterEditButtonVisuals();
                 RedrawOverlaySafe();
-                Snack("Master 1 válido.");
             }
 
             UpdateWorkflowMasterEditState();
@@ -17925,7 +17921,6 @@ namespace BrakeDiscInspector_GUI_ROI
                 SetEditModeActive(_editingM1);
                 UpdateMasterEditButtonVisuals();
                 RedrawOverlaySafe();
-                Snack("Master 2 válido.");
             }
 
             UpdateWorkflowMasterEditState();

@@ -32,6 +32,12 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         IReadOnlyDictionary<string, MasterAnchorChoice>? AnchorByRoiId)
     {
         public string? ImageKey { get; init; }
+
+        // A single landmark constrains displacement only. Collapse the axis and
+        // always pivot on M1 without changing stored anchor choices.
+        public static RoiPlacementInput Translation(ImgPoint baseline, ImgPoint detected, string? imageKey)
+            => new(baseline, baseline, detected, detected, true, true, ScaleMode.None, false, null)
+            { ImageKey = imageKey };
     }
 
     public sealed record PlacementRoiDebug(

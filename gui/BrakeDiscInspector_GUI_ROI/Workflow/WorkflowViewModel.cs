@@ -7082,6 +7082,13 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             output = RoiPlacementEngine.Place(input, baselineMasters, baselineInspections);
 
             ApplyPlacementToLayout(layout, targets, output);
+            // A save or mode change can promote this layout to the next baseline.
+            // Keep the dormant pattern in the same frame without reporting a second match.
+            if (_layoutOriginal.SingleMaster && _layoutOriginal.Master2Pattern is { } retainedM2 &&
+                layout.Master2Pattern != null)
+            {
+                layout.Master2Pattern = RoiPlacementEngine.TranslateReference(retainedM2, output.Debug.DeltaM1);
+            }
             LogBatchPlacement(output, input);
             return true;
         }

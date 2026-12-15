@@ -231,6 +231,13 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             return new ImgPoint(cx, cy);
         }
 
+        internal static RoiModel TranslateReference(RoiModel baseline, ImgPoint delta)
+        {
+            var reference = baseline.Clone();
+            ApplyCenter(reference, GetCenter(baseline) + delta);
+            return reference;
+        }
+
         private static void ApplyCenter(RoiModel roi, ImgPoint center)
         {
             roi.X = center.X;

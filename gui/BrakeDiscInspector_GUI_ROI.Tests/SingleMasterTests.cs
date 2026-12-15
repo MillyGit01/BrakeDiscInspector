@@ -88,6 +88,42 @@ public class SingleMasterTests
     }
 
     [StaFact]
+    public void ReenablingSecondMasterAfterTranslationDoesNotRotateInspections()
+    {
+        using var http = new HttpClient();
+        var vm = new WorkflowViewModel(new BackendClient(http), new DatasetManager("SingleTest"),
+            () => Task.FromResult<RoiExportResult?>(null), () => null, _ => { },
+            (_, _, _) => Task.CompletedTask, () => { }, _ => { }, _ => { });
+        var layout = new MasterLayout
+        {
+            SingleMaster = true,
+            Master1Pattern = new RoiModel { Role = RoiRole.Master1Pattern, X = 60, Y = 50, Width = 24, Height = 24 },
+            Master2Pattern = new RoiModel { Role = RoiRole.Master2Pattern, Shape = RoiShape.Circle, CX = 160, CY = 50, R = 12 },
+            Master2Search = new RoiModel { Role = RoiRole.Master2Search, X = 160, Y = 50, Width = 80, Height = 80 },
+            Inspection1 = new RoiModel { X = 80, Y = 90, Width = 20, Height = 15, AngleDeg = -23 },
+            Analyze = new AnalyzeOptions { DisableRot = false }
+        };
+        vm.SetMasterLayout(layout);
+        vm.SetInspectionRoisCollection(layout.InspectionRois);
+        var m1 = new ImgPoint(70, 64);
+        var m2 = new ImgPoint(170, 64);
+        Assert.True(vm.TryApplyPlacementToLayout(layout, m1, default, "first", out var single));
+        Assert.Single(single.MastersPlaced);
+        Assert.True(vm.TryApplyPlacementToLayout(layout, m1, default, "repeat", out _));
+        Assert.Equal((90d, 104d), layout.Inspection1.GetCenter());
+        Assert.Equal((160d, 50d), layout.Master2Search.GetCenter());
+        Assert.Equal((170d, 64d), layout.Master2Pattern.GetCenter());
+        Assert.Equal(12, layout.Master2Pattern.R);
+
+        layout.SingleMaster = false;
+        vm.SetMasterLayout(layout);
+        Assert.True(vm.TryApplyPlacementToLayout(layout, m1, m2, "both", out var both));
+        Assert.Equal(0d, both.Debug.AngleDeltaDeg, 8);
+        Assert.Equal((90d, 104d), layout.Inspection1.GetCenter());
+        Assert.Equal(-23, layout.Inspection1.AngleDeg);
+    }
+
+    [StaFact]
     public async Task SingleMasterBatchRejectsMissingPatternAndNeverFallsBackFromTwoToOne()
     {
         var dir = Directory.CreateTempSubdirectory();

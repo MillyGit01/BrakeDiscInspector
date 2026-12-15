@@ -13,6 +13,19 @@ using Forms = System.Windows.Forms;
 
 namespace BrakeDiscInspector_GUI_ROI.Comms
 {
+    public sealed record ManualLamp(int Number, bool Requested, bool? IsOn)
+    {
+        public string Name => $"Lámpara {Number}";
+        public string ActionText => Requested ? "Apagar" : "Encender";
+        public string AccessibleName => $"{ActionText} lámpara {Number}";
+        public string Status => IsOn switch
+        {
+            null => "Sin lectura",
+            true => Requested ? "Encendida · manual" : "Encendida · ciclo",
+            false => Requested ? "Apagada · solicitada" : "Apagada"
+        };
+    }
+
     public sealed class PlcIoPointViewModel : INotifyPropertyChanged
     {
         private bool _isOn;
@@ -120,7 +133,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         private string _plcMode;
         private string _connectionStatus = "Disconnected";
         private readonly object _manualLightsSync = new();
-        private bool _manualLightsAvailable;
+        private readonly SemaphoreSlim _manualLightsReadGate = new(1, 1);
+        private ManualLightsState? _manualLightsState;
         private string _manualLightsReadback = "PLC desconectado";
         private string? _manualLightsNotice;
         private string _cameraProvider;
@@ -497,6 +511,23 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             {
                 lock (_manualLightsSync)
                     return _manualLightsNotice == null ? _manualLightsReadback : $"{_manualLightsReadback} · {_manualLightsNotice}";
+            }
+        }
+
+        public IReadOnlyList<ManualLamp> ManualLamps
+        {
+            get
+            {
+                lock (_manualLightsSync)
+                {
+                    var state = _manualLightsState;
+                    return Enumerable.Range(1, 3).Select(number =>
+                    {
+                        int bit = 1 << (number - 1);
+                        return new ManualLamp(number, (state.GetValueOrDefault().RequestedMask & bit) != 0,
+                            state.HasValue ? (state.Value.OutputMask & bit) != 0 : null);
+                    }).ToArray();
+                }
             }
         }
 
@@ -2069,27 +2100,40 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         private bool CanSetManualLights(object? parameter)
         {
             lock (_manualLightsSync)
-                return parameter is "on" or "off" && _manualLightsAvailable && _client.IsConnected;
+            {
+                if (_manualLightsState is not { } state || !_client.IsConnected)
+                    return false;
+                if (parameter is "off")
+                    return true;
+                if (!state.Independent || parameter is not ManualLamp { Number: >= 1 and <= 3 } lamp)
+                    return false;
+                // Ignore clicks from a row that was replaced after a new PLC reading.
+                return lamp.Requested == ((state.RequestedMask & (1 << (lamp.Number - 1))) != 0);
+            }
         }
 
         private async Task SetManualLightsAsync(object? parameter)
         {
-            IManualLightsClient lights;
+            IPlcClient client;
             CancellationToken token;
             lock (_manualLightsSync)
             {
-                if (!CanSetManualLights(parameter) || _client is not IManualLightsClient current ||
+                if (!CanSetManualLights(parameter) || _client is not IManualLightsClient ||
                     _pollingCts == null || _pollingCts.IsCancellationRequested)
                     return;
-                lights = current;
+                client = _client;
                 token = _pollingCts.Token;
             }
 
-            var enabled = Equals(parameter, "on");
+            var lights = (IManualLightsClient)client;
             SetManualLightsNotice("Enviando orden…", token);
             try
             {
-                await lights.SetManualLightsAsync(enabled, token).ConfigureAwait(false);
+                if (parameter is ManualLamp lamp)
+                    await lights.SetManualLightAsync(lamp.Number, !lamp.Requested, token).ConfigureAwait(false);
+                else if (parameter is "off")
+                    await lights.ReleaseManualLightsAsync(token).ConfigureAwait(false);
+                await RefreshManualLightsAsync(client, token).ConfigureAwait(false);
                 SetManualLightsNotice(null, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -2110,63 +2154,69 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             NotifyManualLightsStatus();
         }
 
-        private void NotifyManualLightsStatus()
+        private void NotifyManualLightsStatus(bool lampsChanged = false)
         {
-            if (_uiContext != null && _uiContext != SynchronizationContext.Current)
-                _uiContext.Post(_ => OnPropertyChanged(nameof(ManualLightsStatus)), null);
-            else
+            void Notify()
+            {
                 OnPropertyChanged(nameof(ManualLightsStatus));
+                if (lampsChanged)
+                {
+                    OnPropertyChanged(nameof(ManualLamps));
+                    SetManualLightsCommand.RaiseCanExecuteChanged();
+                }
+            }
+            if (_uiContext != null && _uiContext != SynchronizationContext.Current)
+                _uiContext.Post(_ => Notify(), null);
+            else
+                Notify();
         }
 
-        private void UpdateManualLightsReadback(string status, bool available, CancellationToken token)
+        private void UpdateManualLightsReadback(string status, ManualLightsState? state, CancellationToken token)
         {
-            bool availabilityChanged;
+            bool lampsChanged;
             lock (_manualLightsSync)
             {
-                if (token.IsCancellationRequested || (_manualLightsReadback == status && _manualLightsAvailable == available))
+                if (token.IsCancellationRequested || (_manualLightsReadback == status && _manualLightsState == state))
                     return;
-                availabilityChanged = _manualLightsAvailable != available;
+                lampsChanged = _manualLightsState != state;
                 _manualLightsReadback = status;
-                _manualLightsAvailable = available;
+                _manualLightsState = state;
             }
-            NotifyManualLightsStatus();
-            if (availabilityChanged) SetManualLightsCommand.RaiseCanExecuteChanged();
+            NotifyManualLightsStatus(lampsChanged);
         }
 
         private async Task<TimeSpan> RefreshManualLightsAsync(IPlcClient client, CancellationToken token)
         {
-            if (!client.IsConnected)
-            {
-                UpdateManualLightsReadback("PLC desconectado", false, token);
-                return TimeSpan.FromMilliseconds(500);
-            }
+            // Serialize the immediate read after a click with the periodic PLC read.
+            await _manualLightsReadGate.WaitAsync(token).ConfigureAwait(false);
             try
             {
+                if (!client.IsConnected)
+                {
+                    UpdateManualLightsReadback("PLC desconectado", null, token);
+                    return TimeSpan.FromMilliseconds(500);
+                }
                 var state = client is IManualLightsClient lights
                     ? await lights.ReadManualLightsAsync(token).ConfigureAwait(false) : null;
                 if (state is not { } actual)
                 {
-                    UpdateManualLightsReadback("Control de lámparas no disponible en este programa de PLC", false, token);
+                    UpdateManualLightsReadback("Control de lámparas no disponible en este programa de PLC", null, token);
                     return TimeSpan.FromSeconds(5);
                 }
 
-                int mask = actual.OutputMask;
-                string outputs = mask switch
-                {
-                    0 => "Todas apagadas",
-                    ManualLightsState.AllLights => "Todas encendidas",
-                    _ => "Salidas activas: " + string.Join(", ", Enumerable.Range(1, 3).Where(i => (mask & (1 << (i - 1))) != 0))
-                };
-                string mode = actual.Requested ? "encendido manual" : "control del ciclo";
-                UpdateManualLightsReadback($"{outputs} · {mode}", true, token);
+                var status = actual.Independent
+                    ? "Apagar devuelve la lámpara al control del ciclo."
+                    : "Actualiza FC_ManualLights en el PLC para controlar cada lámpara.";
+                UpdateManualLightsReadback(status, actual, token);
                 return TimeSpan.FromMilliseconds(250);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
-                UpdateManualLightsReadback($"Estado de salidas desconocido: {ex.Message}", false, token);
+                UpdateManualLightsReadback($"Estado de salidas desconocido: {ex.Message}", null, token);
                 return TimeSpan.FromSeconds(1);
             }
+            finally { _manualLightsReadGate.Release(); }
         }
 
         private void StartPolling()
@@ -2184,7 +2234,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             _pollingCts = new CancellationTokenSource();
             var token = _pollingCts.Token;
             var polledClient = _client;
-            UpdateManualLightsReadback("Consultando las salidas del PLC…", false, token);
+            UpdateManualLightsReadback("Consultando las salidas del PLC…", null, token);
 
             _pollingTask = Task.Run(async () =>
             {
@@ -2220,7 +2270,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     catch (Exception ex)
                     {
                         GuiLog.Error("[plc] Polling failed", ex);
-                        UpdateManualLightsReadback("Estado de salidas desconocido: error de comunicación con el PLC", false, token);
+                        UpdateManualLightsReadback("Estado de salidas desconocido: error de comunicación con el PLC", null, token);
                         await Task.Delay(500, token).ConfigureAwait(false);
                     }
                 }
@@ -2341,7 +2391,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
 
             _pollingTask = null;
             SetManualLightsNotice(null, CancellationToken.None);
-            UpdateManualLightsReadback("PLC desconectado", false, CancellationToken.None);
+            UpdateManualLightsReadback("PLC desconectado", null, CancellationToken.None);
         }
 
         private void UpdateSignals(IDictionary<PlcSignalId, bool> values)

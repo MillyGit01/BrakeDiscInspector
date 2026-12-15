@@ -6,7 +6,7 @@ using BrakeDiscInspector_GUI_ROI.Comms;
 public sealed class CommsViewModelTests
 {
     [Fact]
-    public async Task PlcMenuSwitchesAllLightsAndDisablesCommandsOnDisconnect()
+    public async Task PlcMenuTogglesOnlyTheSelectedLampAndCanReleaseAll()
     {
         var config = new PlcConfig("localhost", 0, 1);
         using var plc = new SimulatedPlcClient(config);
@@ -14,19 +14,55 @@ public sealed class CommsViewModelTests
             new CameraConfig(CameraProviders.Disabled, "", ""), CameraClientFactory.Create,
             null, null, 50, true, false, false);
         var command = vm.SetManualLightsCommand;
-        Assert.False(command.CanExecute("on"));
+        Assert.False(command.CanExecute(vm.ManualLamps[0]));
         await vm.ConnectAsync();
-        await WaitForAsync(() => command.CanExecute("on"));
-        Assert.False(command.CanExecute("other"));
-        command.Execute("on");
-        await WaitForAsync(() => vm.ManualLightsStatus.Contains("Todas encendidas") && !command.IsExecuting);
-        Assert.Equal(new ManualLightsState(true, 7), await plc.ReadManualLightsAsync());
-        command.Execute("off");
-        await WaitForAsync(() => vm.ManualLightsStatus.Contains("Todas apagadas") && !command.IsExecuting);
-        Assert.Equal(new ManualLightsState(false, 0), await plc.ReadManualLightsAsync());
-        await vm.DisconnectAsync();
+        await WaitForAsync(() => command.CanExecute(vm.ManualLamps[0]));
         Assert.False(command.CanExecute("on"));
+        Assert.False(command.CanExecute(new ManualLamp(4, false, false)));
+        var firstClick = vm.ManualLamps[1];
+        command.Execute(firstClick);
+        await WaitForAsync(() => vm.ManualLamps[1].Requested && !command.IsExecuting);
+        Assert.Equal(new ManualLightsState(2, 2), await plc.ReadManualLightsAsync());
+        Assert.Equal("Apagar", vm.ManualLamps[1].ActionText);
+        Assert.False(command.CanExecute(firstClick));
+        command.Execute(vm.ManualLamps[2]);
+        await WaitForAsync(() => vm.ManualLamps[2].Requested && !command.IsExecuting);
+        Assert.Equal(new ManualLightsState(6, 6), await plc.ReadManualLightsAsync());
+        command.Execute(vm.ManualLamps[1]);
+        await WaitForAsync(() => !vm.ManualLamps[1].Requested && !command.IsExecuting);
+        Assert.Equal(new ManualLightsState(4, 4), await plc.ReadManualLightsAsync());
+        command.Execute(vm.ManualLamps[0]);
+        await WaitForAsync(() => vm.ManualLamps[0].Requested && !command.IsExecuting);
+        Assert.Equal(new ManualLightsState(5, 5), await plc.ReadManualLightsAsync());
+        command.Execute("off");
+        await WaitForAsync(() => vm.ManualLamps.All(lamp => lamp.IsOn == false) && !command.IsExecuting);
+        Assert.Equal(new ManualLightsState(0, 0), await plc.ReadManualLightsAsync());
+        await vm.DisconnectAsync();
+        Assert.All(vm.ManualLamps, lamp =>
+        {
+            Assert.Null(lamp.IsOn);
+            Assert.False(command.CanExecute(lamp));
+        });
         Assert.False(command.CanExecute("off"));
+    }
+
+    [Fact]
+    public async Task LegacyLightingProtocolAllowsReleaseButNeverTurnsAllLampsOn()
+    {
+        var config = new PlcConfig("localhost", 0, 1);
+        using var plc = new LegacyLightsPlc(config);
+        using var vm = new CommsViewModel(config, "S7", (_, _) => plc,
+            new CameraConfig(CameraProviders.Disabled, "", ""), CameraClientFactory.Create,
+            null, null, 50, true, false, false);
+        await vm.ConnectAsync();
+        var command = vm.SetManualLightsCommand;
+        await WaitForAsync(() => command.CanExecute("off"));
+        Assert.All(vm.ManualLamps, lamp => Assert.False(command.CanExecute(lamp)));
+        command.Execute("off");
+        await WaitForAsync(() => !command.IsExecuting && vm.ManualLamps.All(lamp => lamp.IsOn == false));
+        Assert.False(command.CanExecute("on"));
+        Assert.All(vm.ManualLamps, lamp => Assert.False(command.CanExecute(lamp)));
+        await vm.DisconnectAsync();
     }
 
     [Fact]
@@ -39,7 +75,7 @@ public sealed class CommsViewModelTests
             null, null, 50, true, false, false);
         await vm.ConnectAsync();
         await WaitForAsync(() => vm.ManualLightsStatus.Contains("no disponible"));
-        Assert.False(vm.SetManualLightsCommand.CanExecute("on"));
+        Assert.All(vm.ManualLamps, lamp => Assert.False(vm.SetManualLightsCommand.CanExecute(lamp)));
         Assert.False(vm.SetManualLightsCommand.CanExecute("off"));
         await vm.DisconnectAsync();
     }
@@ -344,7 +380,26 @@ public sealed class CommsViewModelTests
         }
     }
 
-    private sealed class RecordingPlcClient : IPlcClient
+    private sealed class LegacyLightsPlc : RecordingPlcClient, IManualLightsClient
+    {
+        private bool _on = true;
+
+        public LegacyLightsPlc(PlcConfig config) : base(config, isConnected: true) { }
+
+        public Task<ManualLightsState?> ReadManualLightsAsync(CancellationToken ct = default)
+            => Task.FromResult(ManualLightsState.Decode(new byte[] { 0x4C, 0x31, (byte)(_on ? 1 : 0), (byte)(_on ? 7 : 0) }));
+
+        public Task SetManualLightAsync(int lampNumber, bool enabled, CancellationToken ct = default)
+            => throw new InvalidOperationException("The legacy PLC cannot control individual lights.");
+
+        public Task ReleaseManualLightsAsync(CancellationToken ct = default)
+        {
+            _on = false;
+            return Task.CompletedTask;
+        }
+    }
+
+    private class RecordingPlcClient : IPlcClient
     {
         private readonly bool _isConnected;
 

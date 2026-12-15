@@ -477,7 +477,22 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                 }
             }, ct);
 
-        public Task SetManualLightsAsync(bool enabled, CancellationToken ct = default) =>
+        public Task SetManualLightAsync(int lampNumber, bool enabled, CancellationToken ct = default) =>
+            Task.Run(() =>
+            {
+                int bit = ManualLightsState.RequestBit(lampNumber);
+                lock (_sync)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (ReadManualLightsBlock() is not { Independent: true })
+                        throw new InvalidOperationException("El PLC no ha confirmado el control individual de lámparas.");
+
+                    ct.ThrowIfCancellationRequested();
+                    _plc.WriteBit(DataType.DataBlock, ManualLightsState.DbNumber, ManualLightsState.RequestOffset, bit, enabled);
+                }
+            }, ct);
+
+        public Task ReleaseManualLightsAsync(CancellationToken ct = default) =>
             Task.Run(() =>
             {
                 lock (_sync)
@@ -486,8 +501,8 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     if (ReadManualLightsBlock() is null)
                         throw new InvalidOperationException("El PLC no ha confirmado el control manual de iluminación.");
 
-                    _plc.WriteBytes(DataType.DataBlock, ManualLightsState.DbNumber, ManualLightsState.RequestOffset,
-                        new byte[] { enabled ? (byte)1 : (byte)0 });
+                    ct.ThrowIfCancellationRequested();
+                    _plc.WriteBytes(DataType.DataBlock, ManualLightsState.DbNumber, ManualLightsState.RequestOffset, new byte[] { 0 });
                 }
             }, ct);
 

@@ -1,17 +1,20 @@
 FUNCTION "FC_ManualLights" : Void
 { S7_Optimized_Access := 'TRUE' }
-VERSION : 1.0
+VERSION : 2.0
    VAR_TEMP
-      ManualOn : Bool;
+      ManualMask : Byte;
       OutputMask : Byte;
    END_VAR
 
 BEGIN
-    // Sample the single operator command once for all three lamps.
-    #ManualOn := "DB_ManualLights".ManualRequest = BYTE#16#01;
-    "Luz_Cam1" := "DB_Activaciones".CmdLuz1_Cam1 OR "DB_Activaciones".CmdLuz1_Cam2 OR #ManualOn;
-    "Luz_Cam2" := "DB_Activaciones".CmdLuz2_Cam1 OR "DB_Activaciones".CmdLuz2_Cam2 OR #ManualOn;
-    "Luz_Cam3" := "DB_Activaciones".CmdLuz3_Cam1 OR "DB_Activaciones".CmdLuz3_Cam2 OR #ManualOn;
+    // Sample once per scan. Invalid requests leave each output under cycle control.
+    #ManualMask := "DB_ManualLights".ManualRequest;
+    IF (#ManualMask AND BYTE#16#F8) <> BYTE#16#00 THEN
+        #ManualMask := BYTE#16#00;
+    END_IF;
+    "Luz_Cam1" := "DB_Activaciones".CmdLuz1_Cam1 OR "DB_Activaciones".CmdLuz1_Cam2 OR #ManualMask.%X0;
+    "Luz_Cam2" := "DB_Activaciones".CmdLuz2_Cam1 OR "DB_Activaciones".CmdLuz2_Cam2 OR #ManualMask.%X1;
+    "Luz_Cam3" := "DB_Activaciones".CmdLuz3_Cam1 OR "DB_Activaciones".CmdLuz3_Cam2 OR #ManualMask.%X2;
 
     // This feedback reports the commanded output image, not a physical sensor.
     #OutputMask := BYTE#16#00;
@@ -19,5 +22,5 @@ BEGIN
     #OutputMask.%X1 := "Luz_Cam2";
     #OutputMask.%X2 := "Luz_Cam3";
     "DB_ManualLights".OutputMask := #OutputMask;
-    "DB_ManualLights".Signature := WORD#16#4C31;
+    "DB_ManualLights".Signature := WORD#16#4C32;
 END_FUNCTION

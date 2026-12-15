@@ -816,6 +816,8 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         }
 
 
+        private bool BatchMastersReady => _batchAnchorM1Ready && (_layoutOriginal?.SingleMaster == true || _batchAnchorM2Ready);
+
         private bool AnchorsMeetThreshold()
         {
             var thrM1 = GetBatchThrM1();
@@ -2335,7 +2337,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return;
             }
 
-            if (!_batchAnchorM1Ready || !_batchAnchorM2Ready)
+            if (!BatchMastersReady)
             {
                 GuiLog.Warn($"[batch-ui] place skipped: anchors not ready step={_batchStepId} file='{imgName}' reason={reason}");
                 return;
@@ -6664,7 +6666,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
             var configs = Enumerable.Range(1, 4).Select(GetInspectionConfigByIndex)
                 .OfType<InspectionRoiConfig>()
-                .Where(c => c.Enabled && (c.Index < 3 || (_batchAnchorM1Ready && _batchAnchorM2Ready)))
+                .Where(c => c.Enabled && (c.Index < 3 || BatchMastersReady))
                 .ToArray();
             if (configs.Length < 2)
                 return prepared;
@@ -6825,7 +6827,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                                 continue;
                             }
 
-                            if (config.Index >= 3 && !(_batchAnchorM1Ready && _batchAnchorM2Ready))
+                            if (config.Index >= 3 && !BatchMastersReady)
                             {
                                 var fileName = row.FileName;
                                 var message = FormattableString.Invariant($"[batch] skip ROI={config.Index} for file='{fileName}' because master fit failed (anchors not ready)");
@@ -6970,6 +6972,12 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         {
             input = default;
 
+            if (_layoutOriginal?.SingleMaster == true)
+            {
+                if (!_batchAnchorsOk || _m1Detection?.Center is not { } center) return false;
+                return TryBuildPlacementInputFromDetections(new ImgPoint(center.X, center.Y), default,
+                    Path.GetFileName(CurrentImagePath), out input);
+            }
             if (_layoutOriginal?.Master1Pattern == null || _layoutOriginal.Master2Pattern == null)
             {
                 return false;
@@ -6998,6 +7006,12 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
         public bool TryBuildPlacementInputFromDetections(ImgPoint detM1, ImgPoint detM2, string? imageKey, out RoiPlacementInput input)
         {
             input = default;
+            if (_layoutOriginal?.SingleMaster == true && _layoutOriginal.Master1Pattern != null)
+            {
+                var (x, y) = _layoutOriginal.Master1Pattern.GetCenter();
+                input = RoiPlacementInput.Translation(new ImgPoint(x, y), detM1, imageKey);
+                return true;
+            }
             if (_layoutOriginal?.Master1Pattern == null || _layoutOriginal.Master2Pattern == null)
             {
                 return false;
@@ -7051,7 +7065,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return false;
             }
 
-            if (_layoutOriginal?.Master1Pattern == null || _layoutOriginal.Master2Pattern == null)
+            if (_layoutOriginal?.Master1Pattern == null || (!_layoutOriginal.SingleMaster && _layoutOriginal.Master2Pattern == null))
             {
                 return false;
             }
@@ -7062,11 +7076,8 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return false;
             }
 
-            var baselineMasters = new List<RoiModel>
-            {
-                _layoutOriginal.Master1Pattern.Clone(),
-                _layoutOriginal.Master2Pattern.Clone()
-            };
+            var baselineMasters = new List<RoiModel> { _layoutOriginal.Master1Pattern.Clone() };
+            if (!_layoutOriginal.SingleMaster) baselineMasters.Add(_layoutOriginal.Master2Pattern.Clone());
             var baselineInspections = targets.Select(t => t.Baseline).ToList();
             output = RoiPlacementEngine.Place(input, baselineMasters, baselineInspections);
 
@@ -7344,8 +7355,7 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return;
             }
 
-            if (_layoutOriginal.Master1Pattern == null || _layoutOriginal.Master2Pattern == null
-                || _layoutOriginal.Master1Search == null || _layoutOriginal.Master2Search == null)
+            if (MasterRequirements.Missing(_layoutOriginal, checkFiles: false).Length != 0)
             {
                 TraceBatch("[match] SKIP: missing master patterns/search");
                 _batchAnchorsOk = false;
@@ -7394,8 +7404,8 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
                 return false;
             }
 
-            if (layoutOriginal.Master1Pattern == null || layoutOriginal.Master2Pattern == null
-                || layoutOriginal.Master1Search == null || layoutOriginal.Master2Search == null)
+            if (MasterRequirements.Missing(layoutOriginal, checkFiles: false).Length != 0 ||
+                (layoutOriginal.SingleMaster && !layoutOriginal.Analyze.UseLocalMatcher))
             {
                 GuiLog.Warn("[batch] match: master ROIs are missing (pattern/search)");
                 return false;
@@ -7421,9 +7431,9 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
             }
 
             var pattern1 = GetOrLoadPatternCached(layoutOriginal.Master1PatternImagePath, "M1");
-            var pattern2 = GetOrLoadPatternCached(layoutOriginal.Master2PatternImagePath, "M2");
+            var pattern2 = layoutOriginal.SingleMaster ? null : GetOrLoadPatternCached(layoutOriginal.Master2PatternImagePath, "M2");
 
-            if (pattern1 == null || pattern2 == null)
+            if (pattern1 == null || (!layoutOriginal.SingleMaster && pattern2 == null))
             {
                 if ((pattern1 == null && !_warnedMissingM1PatternPath)
                     || (pattern2 == null && !_warnedMissingM2PatternPath))
@@ -7449,14 +7459,40 @@ namespace BrakeDiscInspector_GUI_ROI.Workflow
 
             var currentKey = new MasterMatchKey(pattern1, pattern2,
                 LocalMatcher.RectFromRoi(imageGray, layoutOriginal.Master1Search),
-                LocalMatcher.RectFromRoi(imageGray, layoutOriginal.Master2Search),
+                layoutOriginal.SingleMaster ? default : LocalMatcher.RectFromRoi(imageGray, layoutOriginal.Master2Search),
                 featureM1, featureM2, thrM1, thrM2, analyze.RotRange, analyze.ScaleMin, analyze.ScaleMax);
             if (prepared?.Key != currentKey)
                 prepared = await ComputeBatchMatchesAsync(imageGray, ct).ConfigureAwait(false);
-            if (prepared == null) return false;
+            ct.ThrowIfCancellationRequested();
+            if (prepared == null || !ReferenceEquals(layoutOriginal, _layoutOriginal)) return false;
             foreach (var message in prepared.First.Log) PatternLog(message);
-            foreach (var message in prepared.Second.Log) PatternLog(message);
             var m1Result = prepared.First.Result;
+            if (layoutOriginal.SingleMaster)
+            {
+                var accepted = m1Result.Center.HasValue && m1Result.Score >= thrM1;
+                LogPatternSummary("M1", featureM1, thrM1, m1Result, accepted);
+                if (!accepted || m1Result.Center is not { } center ||
+                    !double.IsFinite(center.X) || !double.IsFinite(center.Y)) return false;
+                var (bx, by) = layoutOriginal.Master1Pattern.GetCenter();
+                _m1Detection = new MasterDetection { Center = center, Score = m1Result.Score,
+                    AngleDeg = m1Result.AngleDeg, MatchResult = m1Result };
+                _batchBaselineM1 = new Point(bx, by);
+                _batchBaselineM2 = null;
+                _batchDetectedM1 = new Point(center.X, center.Y);
+                _batchAnchorM1Ready = true;
+                _batchAnchorM1Score = m1Result.Score;
+                _batchAnchorReadyForStep = (int)_batchStepId;
+                _currentBatchFile = Path.GetFileName(imagePath);
+                _batchXform.Scale = 1;
+                _batchXform.RotationDeg = 0;
+                _batchXform.Tx = center.X - bx;
+                _batchXform.Ty = center.Y - by;
+                _batchXform.StepId = BatchStepId;
+                _batchAnchorsOk = true;
+                return true;
+            }
+            if (prepared.Second == null) return false;
+            foreach (var message in prepared.Second.Log) PatternLog(message);
             var m2Result = prepared.Second.Result;
 
             var acceptedFinal = m1Result.Score >= thrM1 && m2Result.Score >= thrM2;

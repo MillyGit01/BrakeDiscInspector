@@ -26,6 +26,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
         public RoiModel? Master1Pattern { get; set; }
         public string? Master1PatternImagePath { get; set; }
+        // Opt-in per recipe. A failed second detection never changes the alignment mode.
+        public bool SingleMaster { get; set; }
         public RoiModel? Master1Search { get; set; }
         public RoiModel? Master2Pattern { get; set; }
         public string? Master2PatternImagePath { get; set; }
@@ -54,6 +56,7 @@ namespace BrakeDiscInspector_GUI_ROI
         {
             var clone = new MasterLayout
             {
+                SingleMaster = SingleMaster,
                 Master1Pattern = Master1Pattern?.Clone(),
                 Master1PatternImagePath = Master1PatternImagePath,
                 Master1Search = Master1Search?.Clone(),
@@ -300,15 +303,7 @@ namespace BrakeDiscInspector_GUI_ROI
                                       DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + ".layout.json");
 
         public static string GetLayoutNameFromPath(string path)
-        {
-            var name = Path.GetFileNameWithoutExtension(path);
-            if (name.EndsWith(".layout", StringComparison.OrdinalIgnoreCase))
-            {
-                name = Path.GetFileNameWithoutExtension(name);
-            }
-
-            return string.IsNullOrWhiteSpace(name) ? "DefaultLayout" : name;
-        }
+            => LayoutFiles.Name(path);
 
         public static MasterLayout LoadFromFile(string filePath)
         {
@@ -352,8 +347,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     }
                 }
 
-                layout.Master2Pattern ??= new RoiModel { Role = RoiRole.Master2Pattern };
-                layout.Master2Search ??= new RoiModel { Role = RoiRole.Master2Search };
+                MasterRequirements.RemoveEmptyRegions(layout);
                 return layout;
             }
             catch (Exception ex) when (ex is IOException || ex is JsonException)
@@ -363,8 +357,6 @@ namespace BrakeDiscInspector_GUI_ROI
                 EnsureInspectionRoiDefaults(layout);
                 EnsureOptionDefaults(layout);
                 TraceInspectionRois("load", layout);
-                layout.Master2Pattern ??= new RoiModel { Role = RoiRole.Master2Pattern };
-                layout.Master2Search ??= new RoiModel { Role = RoiRole.Master2Search };
                 return layout;
             }
         }
@@ -398,17 +390,8 @@ namespace BrakeDiscInspector_GUI_ROI
             EnsureOptionDefaults(layout);
             TraceInspectionRois("load", layout);
 
-            if (loadedFromFile && (layout.Master1Pattern == null || layout.Master1Search == null))
-            {
-                layout.Master1Pattern ??= new RoiModel { Role = RoiRole.Master1Pattern };
-                layout.Master1Search ??= new RoiModel { Role = RoiRole.Master1Search };
-
-                System.Diagnostics.Debug.WriteLine(
-                    "[layout] Archivo incompleto: faltaba Master1Pattern o Master1Search. " +
-                    "Se han creado placeholders. Se recomienda volver a Guardar el layout.");
-
+            if (loadedFromFile && !MasterRequirements.Valid(layout.Master1Pattern))
                 loadedFromFile = false;
-            }
 
             // If we are effectively in "no valid layout loaded" mode, do NOT preload any inspection ROI as enabled.
             if (!loadedFromFile && layout.InspectionRois != null)
@@ -422,8 +405,6 @@ namespace BrakeDiscInspector_GUI_ROI
                 }
             }
 
-            layout.Master2Pattern ??= new RoiModel { Role = RoiRole.Master2Pattern };
-            layout.Master2Search ??= new RoiModel { Role = RoiRole.Master2Search };
             return (layout, loadedFromFile);
         }
 
@@ -431,9 +412,7 @@ namespace BrakeDiscInspector_GUI_ROI
         {
             var dir = GetLayoutsFolder(preset);
             Directory.CreateDirectory(dir);
-
-            // Sólo exigimos que exista Master 1 Pattern. Master1Search pasa a ser opcional
-            if (layout.Master1Pattern == null)
+            if (!MasterRequirements.Valid(layout.Master1Pattern))
             {
                 throw new InvalidOperationException(
                     "No se puede guardar el Layout: falta Master 1 Pattern. " +
@@ -460,25 +439,7 @@ namespace BrakeDiscInspector_GUI_ROI
         }
 
         public static string EnsureLayoutJsonExtension(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return path;
-            }
-
-            if (path.EndsWith(".layout.json", StringComparison.OrdinalIgnoreCase))
-            {
-                return path;
-            }
-
-            var withExtension = Path.ChangeExtension(path, ".layout.json");
-            if (withExtension.EndsWith(".layout.json", StringComparison.OrdinalIgnoreCase))
-            {
-                return withExtension;
-            }
-
-            return path + ".layout.json";
-        }
+            => LayoutFiles.CanonicalPath(path);
 
         public static void SaveAs(Preset preset, MasterLayout layout, string path)
         {
@@ -490,7 +451,7 @@ namespace BrakeDiscInspector_GUI_ROI
             }
 
             // Reuse the same guardrails as the standard Save, pero sólo para Master1Pattern
-            if (layout.Master1Pattern == null)
+            if (!MasterRequirements.Valid(layout.Master1Pattern))
             {
                 throw new InvalidOperationException(
                     "No se puede guardar el Layout: falta Master 1 Pattern. " +

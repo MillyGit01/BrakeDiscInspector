@@ -38,6 +38,8 @@ namespace BrakeDiscInspector_GUI_ROI.LayoutManagement
                     continue;
                 }
 
+                var canonical = LayoutFiles.CanonicalPath(file);
+                if (!file.Equals(canonical, StringComparison.OrdinalIgnoreCase) && File.Exists(canonical)) continue;
                 profiles.Add(CreateProfileInfo(file, isLastLayout: false));
             }
 
@@ -54,7 +56,7 @@ namespace BrakeDiscInspector_GUI_ROI.LayoutManagement
                 return null;
             }
 
-            return MasterLayoutManager.LoadFromFile(profile.FilePath);
+            return MasterLayoutManager.LoadFromFile(LayoutFiles.ResolveForLoad(profile.FilePath));
         }
 
         public LayoutProfileInfo SaveNewLayout(MasterLayout layout)
@@ -108,7 +110,7 @@ namespace BrakeDiscInspector_GUI_ROI.LayoutManagement
             var fileName = Path.GetFileName(path);
             var displayName = isLastLayout
                 ? "Last layout"
-                : Path.GetFileNameWithoutExtension(path);
+                : LayoutFiles.Name(path);
 
             return new LayoutProfileInfo
             {

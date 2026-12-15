@@ -182,7 +182,6 @@ namespace BrakeDiscInspector_GUI_ROI
         private double _lastSidePanelWidth = DefaultSidePanelWidth;
         private bool _isPanelCollapsed;
         private bool _isApplyingResponsiveLayout;
-        private bool _isPresentationCompactLayout;
         private bool _compactModeEnabled;
         private string _lastResponsiveLayoutBucket = string.Empty;
         private string _modeStatusText = "Ready";
@@ -896,6 +895,7 @@ namespace BrakeDiscInspector_GUI_ROI
         private const double CanvasZoomStep = 1.25;
         private const double CanvasWheelZoomStep = 1.12;
         private double _canvasZoom = 1.0;
+        private int _canvasRotationDegrees;
         private double _canvasPanX;
         private double _canvasPanY;
         private bool _isCanvasHudDragging;
@@ -998,7 +998,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     GuiLog.Warn($"[responsive] compact mode save failed: {ex.Message}");
                 }
 
-                ApplyPresentationDensity(value, "compact-mode-switch", ActualWidth, ActualHeight);
+                ApplyResponsiveLayout("compact-mode-switch");
             }
         }
 
@@ -3952,6 +3952,11 @@ namespace BrakeDiscInspector_GUI_ROI
 
                 ImgMain.SizeChanged += ImgMain_SizeChanged;
                 this.SizeChanged += MainWindow_SizeChanged;
+                DpiChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+                {
+                    ApplyResponsiveLayout("monitor-dpi");
+                    ScheduleSyncOverlay(force: true, reason: "MonitorDpiChanged");
+                }, DispatcherPriority.Loaded);
                 this.Loaded += MainWindow_Loaded;
 
                 RemoveAllRoiAdorners();
@@ -4018,9 +4023,22 @@ namespace BrakeDiscInspector_GUI_ROI
             }
         }
 
+        // Client area of the original Full HD layout, in WPF logical units.
+        // One scale for both axes. WPF already accounts for the monitor DPI.
+        internal static double CompactLayoutScale(double width, double height)
+        {
+            if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0)
+                return 1;
+            return Math.Min(1, Math.Min(width / 1920d, height / 1004d));
+        }
+
+        private void InspectorViewport_SizeChanged(object sender, SizeChangedEventArgs e)
+            => ApplyResponsiveLayout("client-size");
+
         private void ApplyResponsiveLayout(string reason)
         {
             if (_isApplyingResponsiveLayout
+                || InspectorViewport == null || InspectorScale == null
                 || NavColumn == null
                 || SidePanelColumn == null
                 || ViewerColumn == null)
@@ -4028,14 +4046,10 @@ namespace BrakeDiscInspector_GUI_ROI
                 return;
             }
 
-            if (_isPanelCollapsed)
-            {
-                return;
-            }
-
-            var width = ActualWidth;
-            var height = ActualHeight;
-            if (double.IsNaN(width) || width <= 0)
+            // Measure outside the transformed grid so resizing never feeds back into the scale.
+            var clientWidth = InspectorViewport.ActualWidth;
+            var clientHeight = InspectorViewport.ActualHeight;
+            if (clientWidth <= 0 || clientHeight <= 0)
             {
                 return;
             }
@@ -4043,6 +4057,13 @@ namespace BrakeDiscInspector_GUI_ROI
             _isApplyingResponsiveLayout = true;
             try
             {
+                var scale = IsCompactModeEnabled ? CompactLayoutScale(clientWidth, clientHeight) : 1;
+                InspectorScale.ScaleX = InspectorScale.ScaleY = scale;
+                if (_isPanelCollapsed) return;
+
+                // Use the effective width for the panel breakpoints, avoiding a second reduction.
+                var width = clientWidth / scale;
+                var height = clientHeight / scale;
                 string bucket;
                 double navWidth;
                 double sideCap;
@@ -4138,14 +4159,13 @@ namespace BrakeDiscInspector_GUI_ROI
                     TopBarRightBorder.Padding = new Thickness(topBarPadX, 0, topBarPadX, 0);
                 }
 
-                var presentationCompact = IsCompactModeEnabled;
-                ApplyPresentationDensity(presentationCompact, reason, width, height);
-
-                if (!string.Equals(_lastResponsiveLayoutBucket, bucket, StringComparison.Ordinal))
+                var mode = IsCompactModeEnabled ? $"tv-{bucket}" : bucket;
+                if (!string.Equals(_lastResponsiveLayoutBucket, mode, StringComparison.Ordinal))
                 {
-                    _lastResponsiveLayoutBucket = bucket;
-                    GuiLog.Info($"[responsive] bucket={bucket} reason={reason} window={width:0}x{height:0} nav={navWidth:0} side={sideWidth:0} viewerMin={viewerMin:0}");
-                    AppendResizeLog($"[responsive] bucket={bucket} reason={reason} window={width:0}x{height:0} nav={navWidth:0} side={sideWidth:0} viewerMin={viewerMin:0}");
+                    _lastResponsiveLayoutBucket = mode;
+                    var message = $"[responsive] bucket={mode} reason={reason} client={clientWidth:0}x{clientHeight:0} scale={scale:0.000} nav={navWidth:0} side={sideWidth:0} viewerMin={viewerMin:0}";
+                    GuiLog.Info(message);
+                    AppendResizeLog(message);
                 }
             }
             catch (Exception ex)
@@ -4156,53 +4176,6 @@ namespace BrakeDiscInspector_GUI_ROI
             {
                 _isApplyingResponsiveLayout = false;
             }
-        }
-
-        private void ApplyPresentationDensity(bool compact, string reason, double width, double height)
-        {
-            var changed = _isPresentationCompactLayout != compact;
-            _isPresentationCompactLayout = compact;
-
-            SetPresentationResource("Presentation.ThumbnailPanelMinHeight", compact ? 106d : 150d);
-            SetPresentationResource("Presentation.ThumbnailStripHeight", compact ? 70d : 104d);
-            SetPresentationResource("Presentation.ThumbnailItemWidth", compact ? 74d : 100d);
-            SetPresentationResource("Presentation.ThumbnailItemHeight", compact ? 54d : 80d);
-            SetPresentationResource("Presentation.ThumbnailImageHeight", compact ? 37d : 58d);
-            SetPresentationResource("Presentation.ThumbnailFontSize", compact ? 8.5d : 11d);
-            SetPresentationResource("Presentation.OpenFolderButtonHeight", compact ? 27d : 38d);
-            SetPresentationResource("Presentation.OpenFolderButtonMinWidth", compact ? 110d : 140d);
-
-            if (ThumbnailPanel != null)
-            {
-                ThumbnailPanel.Padding = compact ? new Thickness(6) : new Thickness(8);
-                ThumbnailPanel.MinHeight = compact ? 106 : 150;
-            }
-
-            if (BtnOpenImageFolder != null)
-            {
-                BtnOpenImageFolder.Height = compact ? 27 : 38;
-                BtnOpenImageFolder.MinHeight = 0;
-                BtnOpenImageFolder.MinWidth = compact ? 110 : 140;
-                BtnOpenImageFolder.Padding = compact ? new Thickness(9, 2, 9, 2) : new Thickness(10, 3, 10, 3);
-            }
-
-            if (ThumbnailStripList != null)
-            {
-                ThumbnailStripList.Height = compact ? 70 : 104;
-            }
-
-            if (changed)
-            {
-                GuiLog.Info($"[responsive] presentation-compact={compact} reason={reason} window={width:0}x{height:0}");
-                AppendResizeLog($"[responsive] presentation-compact={compact} reason={reason} window={width:0}x{height:0}");
-                UpdateRoiScoreHud();
-                UpdateRoiHud();
-            }
-        }
-
-        private void SetPresentationResource(string key, double value)
-        {
-            Resources[key] = value;
         }
 
         private static void SetColumnWidth(ColumnDefinition column, double width)
@@ -4248,10 +4221,10 @@ namespace BrakeDiscInspector_GUI_ROI
                 var targetWidth = Math.Max(_lastSidePanelWidth, SidePanelColumn.MinWidth);
                 SidePanelColumn.Width = new GridLength(targetWidth);
                 NavColumn.Width = new GridLength(Math.Max(NavColumn.MinWidth, NavColumn.Width.Value > 0 ? NavColumn.Width.Value : DefaultNavColumnWidth));
-                ApplyResponsiveLayout("panel-expanded");
             }
 
             _isPanelCollapsed = collapsed;
+            if (!collapsed) ApplyResponsiveLayout("panel-expanded");
 
             if (updateSettings)
             {
@@ -5372,6 +5345,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     : _appConfig.Comms.Camera.Provider;
                 camera.Source = _appConfig.Comms.Camera.Source ?? string.Empty;
                 camera.SerialNumber = _appConfig.Comms.Camera.SerialNumber ?? string.Empty;
+                camera.Nano = _appConfig.Comms.Camera.Nano;
                 camera.Alias = string.IsNullOrWhiteSpace(_appConfig.Comms.Camera.Alias)
                     ? "Camera 1"
                     : _appConfig.Comms.Camera.Alias;
@@ -6490,10 +6464,23 @@ namespace BrakeDiscInspector_GUI_ROI
         // ====== Imagen ======
         private void BtnLoadImage_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new OpenFileDialog { Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.bmp" };
-            if (dlg.ShowDialog() != true) return;
-
-            LoadImage(dlg.FileName);
+            var dlg = new OpenFileDialog { Title = "Abrir captura", Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.bmp" };
+            if (_commsVm != null)
+            {
+                var camera = _commsVm.GetCameraConfig();
+                var directory = camera.ResolveCaptureDirectory();
+                dlg.InitialDirectory = Directory.Exists(directory) ? directory : camera.OutputDirectory;
+            }
+            if (dlg.ShowDialog(this) != true) return;
+            try
+            {
+                ShowUninspectedImage(dlg.FileName);
+            }
+            catch (Exception ex)
+            {
+                GuiLog.Error("[camera] Error opening saved image", ex);
+                Snack($"No se pudo abrir la captura. {ex.Message}");
+            }
         }
 
         private async void BtnOpenImageFolder_Click(object sender, RoutedEventArgs e)
@@ -6703,6 +6690,13 @@ namespace BrakeDiscInspector_GUI_ROI
             }
         }
 
+        private void CanvasRotate_Click(object sender, RoutedEventArgs e)
+        {
+            if (ImgMain.Source == null) return;
+            _canvasRotationDegrees = (_canvasRotationDegrees + 90) % 360;
+            ResetCanvasViewport();
+        }
+
         private void CanvasZoomIn_Click(object sender, RoutedEventArgs e)
         {
             SetCanvasZoom(_canvasZoom * CanvasZoomStep);
@@ -6855,14 +6849,18 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void CanvasSurface_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (ZoomHudOverlay == null || LayoutNameHud == null) return;
-            bool narrow = e.NewSize.Width < 630;
-            ZoomHudOverlay.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Center;
-            ZoomHudOverlay.VerticalAlignment = narrow ? VerticalAlignment.Bottom : VerticalAlignment.Top;
-            ZoomHudOverlay.Margin = narrow ? new Thickness(10, 0, 0, 64) : new Thickness(0, 18, 0, 0);
+            if (_canvasRotationDegrees != 0) ApplyCanvasViewportTransform();
+            if (ZoomHudOverlay == null || CompactModePanel == null || LayoutNameHud == null) return;
+            // Keep the compact switch reachable at the top even before a photo is loaded.
+            bool narrow = e.NewSize.Width < 820;
+            ZoomHudOverlay.VerticalAlignment = narrow ? VerticalAlignment.Stretch : VerticalAlignment.Top;
+            Grid.SetColumn(CompactModePanel, narrow ? 0 : 1);
+            CompactModePanel.Margin = new Thickness(0, e.NewSize.Width < 435 ? 38 : 0, 0, 0);
+            ZoomHUD.VerticalAlignment = narrow ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+            ZoomHUD.Margin = narrow ? new Thickness(0, 0, 0, 64) : new Thickness(0, 0, 6, 0);
             LayoutNameHud.MaxWidth = Math.Clamp(e.NewSize.Width - 200, 80, 220);
             if (e.NewSize.Width < 430 && RoiScoresToggle.IsChecked == true) RoiLayersToggle.IsChecked = false;
-            foreach (var panel in new[] { ZoomHUD, DiskStatusPanel, RoiHudPanel, RoiScoreHudPanel, HeatmapHUD, LayoutNameHud })
+            foreach (var panel in new[] { ZoomHUD, CompactModePanel, DiskStatusPanel, RoiHudPanel, RoiScoreHudPanel, HeatmapHUD, LayoutNameHud })
                 RepositionDraggedCanvasTool(panel);
         }
 
@@ -6979,15 +6977,31 @@ namespace BrakeDiscInspector_GUI_ROI
             ApplyCanvasViewportTransform();
         }
 
+        // ImgMain already uses Uniform stretch. Correct its fit after swapping the axes,
+        // keeping the source pixels, ROI coordinates and heatmap in their original space.
+        internal static double RotatedFitScale(double viewWidth, double viewHeight,
+            double imageWidth, double imageHeight, int degrees)
+        {
+            if (degrees % 180 == 0 || viewWidth <= 0 || viewHeight <= 0 || imageWidth <= 0 || imageHeight <= 0)
+                return 1;
+            var original = Math.Min(viewWidth / imageWidth, viewHeight / imageHeight);
+            return Math.Min(viewWidth / imageHeight, viewHeight / imageWidth) / original;
+        }
+
         private void ApplyCanvasViewportTransform()
         {
             _canvasZoom = Math.Clamp(_canvasZoom, CanvasZoomMin, CanvasZoomMax);
             ClampCanvasPan();
 
+            if (CanvasViewRotation != null) CanvasViewRotation.Angle = _canvasRotationDegrees;
             if (CanvasZoomScaleTransform != null)
             {
-                CanvasZoomScaleTransform.ScaleX = _canvasZoom;
-                CanvasZoomScaleTransform.ScaleY = _canvasZoom;
+                var fit = ImgMain?.Source is { } source && CanvasShell != null
+                    ? RotatedFitScale(CanvasShell.ActualWidth, CanvasShell.ActualHeight,
+                        source.Width, source.Height, _canvasRotationDegrees)
+                    : 1;
+                CanvasZoomScaleTransform.ScaleX = _canvasZoom * fit;
+                CanvasZoomScaleTransform.ScaleY = _canvasZoom * fit;
             }
 
             if (CanvasZoomTranslateTransform != null)
@@ -6998,7 +7012,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
             if (ZoomLevelText != null)
             {
-                ZoomLevelText.Text = FormattableString.Invariant($"{_canvasZoom * 100.0:0}%");
+                var angle = _canvasRotationDegrees == 0 ? "" : $" · {_canvasRotationDegrees}°";
+                ZoomLevelText.Text = FormattableString.Invariant($"{_canvasZoom * 100.0:0}%{angle}");
             }
 
             InvalidateCanvasAdorners();
@@ -11603,7 +11618,6 @@ namespace BrakeDiscInspector_GUI_ROI
         private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             AppendResizeLog($"[window] SizeChanged: window={ActualWidth:0}x{ActualHeight:0} ImgMain={ImgMain.ActualWidth:0}x{ImgMain.ActualHeight:0}");
-            ApplyResponsiveLayout("window-size");
             ScheduleSyncOverlay(force: false, reason: "Window.SizeChanged");
             RoiOverlay?.InvalidateVisual();
             UpdateHeatmapOverlayLayoutAndClip();

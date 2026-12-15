@@ -68,8 +68,6 @@ public partial class MainWindow
         SaveDashboardPreferences();
     }
 
-    private void DashboardCompact_Click(object sender, RoutedEventArgs e) => IsCompactModeEnabled = !IsCompactModeEnabled;
-
     private void DashboardNavigation_Click(object sender, RoutedEventArgs e)
     {
         if (e.OriginalSource is ButtonBase { Tag: string route })

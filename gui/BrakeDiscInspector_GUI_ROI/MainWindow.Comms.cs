@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
 using BrakeDiscInspector_GUI_ROI.Comms;
 
 namespace BrakeDiscInspector_GUI_ROI
@@ -37,7 +38,8 @@ namespace BrakeDiscInspector_GUI_ROI
                     cameraSettings.TimeoutMs,
                     cameraSettings.Alias,
                     cameraSettings.SerialNumber,
-                    index: 1);
+                    index: 1,
+                    nano: cameraSettings.Nano);
 
                 _commsVm = new CommsViewModel(
                     config,
@@ -53,7 +55,8 @@ namespace BrakeDiscInspector_GUI_ROI
                     _appConfig.Comms?.AutoRunInspectionOnTrigger ?? false,
                     _appConfig.Comms?.IgnoreInspectionResult ?? false,
                     _appConfig.Comms?.SaveCyclePhotos ?? false,
-                    inspectFrameAsync: RunCommsInspectionAsync);
+                    inspectFrameAsync: RunCommsInspectionAsync,
+                    displayFrameAsync: DisplayCameraCaptureAsync);
 
                 _commsVm.ActiveRecipeRequested += CommsVmOnActiveRecipeRequested;
                 CommsRoot.DataContext = _commsVm;
@@ -120,6 +123,16 @@ namespace BrakeDiscInspector_GUI_ROI
                     Owner = this
                 };
                 Services.DashboardResources.Apply(window, _dashboardMode, _dashboardDark);
+                // A separate WPF window does not inherit the inspector's layout transform.
+                var scale = InspectorScale.ScaleX;
+                if (scale < 1 && window.Content is FrameworkElement content)
+                {
+                    content.LayoutTransform = new ScaleTransform(scale, scale);
+                    window.MinWidth *= scale;
+                    window.MinHeight *= scale;
+                    window.Width *= scale;
+                    window.Height *= scale;
+                }
                 window.ShowDialog();
             }
             catch (Exception ex)
@@ -196,6 +209,7 @@ namespace BrakeDiscInspector_GUI_ROI
             camera.OutputDirectory = settings.CameraOutputDirectory;
             camera.Alias = settings.CameraAlias;
             camera.SerialNumber = settings.CameraSerialNumber;
+            camera.Nano = settings.CameraNano;
 
             AppConfigLoader.SaveUserConfig(_appConfig);
             if (Dispatcher.CheckAccess())
@@ -215,6 +229,21 @@ namespace BrakeDiscInspector_GUI_ROI
             return string.Equals(mode, "S7", StringComparison.OrdinalIgnoreCase)
                 ? new S7PlcClient(config)
                 : new SimulatedPlcClient(config);
+        }
+
+        private void ShowUninspectedImage(string path, System.Windows.Media.Imaging.BitmapSource? pixels = null)
+        {
+            LoadImage(path, runAutoAnalyze: false, acquiredFrame: pixels);
+            ViewModel?.ClearUninspectedFrameResults();
+        }
+
+        private Task DisplayCameraCaptureAsync(CameraFrame frame, CancellationToken ct)
+        {
+            return Dispatcher.InvokeAsync(() =>
+            {
+                ShowUninspectedImage(frame.FilePath, frame.Pixels);
+                Util.GuiLog.Info($"[camera] Canvas updated provider={frame.Provider} size={_imgW}x{_imgH} file='{frame.FilePath}'");
+            }, System.Windows.Threading.DispatcherPriority.Normal, ct).Task;
         }
 
         private async Task<bool?> RunCommsInspectionAsync(CameraFrame frame, CancellationToken ct)

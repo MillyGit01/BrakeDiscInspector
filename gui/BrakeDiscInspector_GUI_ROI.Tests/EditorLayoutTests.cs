@@ -7,6 +7,28 @@ namespace BrakeDiscInspector_GUI_ROI.Tests;
 
 public class EditorLayoutTests
 {
+    [Theory]
+    [InlineData(1920, 1004)]
+    [InlineData(1440, 707)]
+    [InlineData(1280, 648)]
+    [InlineData(1024, 720)]
+    [InlineData(2560, 1340)]
+    public void CompactLayoutKeepsTheReferenceWorkspaceAndUsesBothAxes(double width, double height)
+    {
+        double scale = MainWindow.CompactLayoutScale(width, height);
+        Assert.InRange(scale, double.Epsilon, 1);
+        Assert.True(1920 * scale <= width + 0.001 && 1004 * scale <= height + 0.001);
+        Assert.True(scale == 1 || Math.Abs(1920 * scale - width) < 0.001 || Math.Abs(1004 * scale - height) < 0.001);
+    }
+
+    [Fact]
+    public void CompactLayoutIgnoresUnmeasuredWindowAndDoesNotUpscale()
+    {
+        Assert.Equal(1d, MainWindow.CompactLayoutScale(0, 0));
+        Assert.Equal(1d, MainWindow.CompactLayoutScale(double.NaN, 720));
+        Assert.Equal(1d, MainWindow.CompactLayoutScale(3840, 2160));
+    }
+
     [StaFact]
     public void PairedEditorsStayInsideThePaneWhenItNarrowsAndWidensAgain()
     {

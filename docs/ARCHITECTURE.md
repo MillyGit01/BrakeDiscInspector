@@ -36,7 +36,7 @@ This document summarizes how the current codebase is wired and where data lives.
 - Provide simulation mode for development without wiring.
 - Provide Siemens S7-1200 connectivity through S7.NetPlus.
 - Abstract image acquisition through `ICameraClient`.
-- Implement the `Folder` camera provider for integration testing and expose `FlirBlackfly` / `Cognex` placeholders until vendor SDK wiring is selected.
+- Use `Folder` for integration testing. `FlirBlackfly` and `Teledyne Nano` share the dynamically loaded Spinnaker client and have separate acquisition modes. `Cognex` remains a placeholder.
 
 ## GUI to Backend Boundary
 - The GUI exports canonical ROI crops and supplies `shape` masks in the crop's coordinate system.

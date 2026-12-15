@@ -15,6 +15,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
             {
                 CameraProviders.Folder => new FolderCameraClient(config),
                 CameraProviders.FlirBlackfly => new FlirBlackflyCameraClient(config),
+                CameraProviders.TeledyneNano => new SpinnakerCameraClient(config),
                 CameraProviders.Cognex => new UnavailableCameraClient(
                     config,
                     "Cognex requires the selected Cognex SDK/protocol adapter to be installed and wired before this provider can acquire images."),

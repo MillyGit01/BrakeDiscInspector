@@ -7,7 +7,7 @@ using BrakeDiscInspector_GUI_ROI.Util;
 
 namespace BrakeDiscInspector_GUI_ROI.Comms
 {
-    public sealed class SimulatedPlcClient : IPlcClient, ISimulatedPlcClient
+    public sealed class SimulatedPlcClient : IPlcClient, ISimulatedPlcClient, IManualLightsClient
     {
         private const int InputPulseMs = 350;
         private const int MotionPulseMs = 800;
@@ -17,6 +17,7 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
         private readonly CancellationTokenSource _emulationCts = new();
         private bool _disposed;
         private bool _isConnected;
+        private byte _manualLightsRequestedMask;
         private ushort _turningSpeed = 100;
         private uint _turningAngleDeg = 90;
 
@@ -149,6 +150,48 @@ namespace BrakeDiscInspector_GUI_ROI.Comms
                     VisionFinishedOk = _signals.TryGetValue(PlcSignalId.InspectionCompleteCam1, out var visionDone) && visionDone,
                     VisionError = _signals.TryGetValue(PlcSignalId.AutoCam1Error, out var visionError) && visionError
                 });
+            }
+        }
+
+        public Task<ManualLightsState?> ReadManualLightsAsync(CancellationToken ct = default)
+        {
+            lock (_sync)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!IsConnected)
+                    throw new InvalidOperationException("PLC desconectado.");
+
+                byte outputs = _signals[PlcSignalId.StartInspection] ? ManualLightsState.AllLights : _manualLightsRequestedMask;
+                return Task.FromResult<ManualLightsState?>(new ManualLightsState(_manualLightsRequestedMask, outputs));
+            }
+        }
+
+        public Task SetManualLightAsync(int lampNumber, bool enabled, CancellationToken ct = default)
+        {
+            int mask = 1 << ManualLightsState.RequestBit(lampNumber);
+            lock (_sync)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!IsConnected)
+                    throw new InvalidOperationException("PLC desconectado.");
+
+                _manualLightsRequestedMask = enabled
+                    ? (byte)(_manualLightsRequestedMask | mask)
+                    : (byte)(_manualLightsRequestedMask & ~mask);
+                return Task.CompletedTask;
+            }
+        }
+
+        public Task ReleaseManualLightsAsync(CancellationToken ct = default)
+        {
+            lock (_sync)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!IsConnected)
+                    throw new InvalidOperationException("PLC desconectado.");
+
+                _manualLightsRequestedMask = 0;
+                return Task.CompletedTask;
             }
         }
 

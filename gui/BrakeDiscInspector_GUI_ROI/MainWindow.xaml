@@ -2182,6 +2182,57 @@
                                            Content="Setup"
                                            Click="OpenPlcSetupButton_Click"/>
                             </Grid>
+                            <Border Style="{StaticResource CommsStatusTileStyle}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <ui:Button x:Name="BtnLightsOff" DockPanel.Dock="Right" Content="Apagar todas"
+                                                   Style="{StaticResource LayoutPanelButtonStyle}"
+                                                   AutomationProperties.Name="Apagar las tres lámparas y devolver el control al ciclo"
+                                                   Command="{Binding SetManualLightsCommand}" CommandParameter="off"/>
+                                        <TextBlock Text="Lámparas de inspección" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" Margin="0,0,8,0" Foreground="{DynamicResource UI.Brush.Foreground}"/>
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding ManualLamps}" HorizontalContentAlignment="Stretch">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,3">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse Width="9" Height="9" Margin="0,0,8,0">
+                                                            <Ellipse.Style>
+                                                                <Style TargetType="Ellipse">
+                                                                    <Setter Property="Fill" Value="{DynamicResource UI.Brush.ForegroundMuted}"/>
+                                                                    <Setter Property="Opacity" Value="0.45"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsOn}" Value="True">
+                                                                            <Setter Property="Fill" Value="{DynamicResource UI.Brush.Accent}"/>
+                                                                            <Setter Property="Opacity" Value="1"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Ellipse.Style>
+                                                        </Ellipse>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource UI.Brush.Foreground}"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Status}" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource UI.Brush.ForegroundMuted}" TextWrapping="Wrap" Margin="10,0"/>
+                                                    <ui:Button Grid.Column="2" MinWidth="100" Content="{Binding ActionText}"
+                                                               AutomationProperties.Name="{Binding AccessibleName}"
+                                                               Style="{StaticResource LayoutPanelButtonStyle}"
+                                                               Command="{Binding DataContext.SetManualLightsCommand, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                                                               CommandParameter="{Binding}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding ManualLightsStatus}" Foreground="{DynamicResource UI.Brush.ForegroundMuted}"
+                                               Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <ToggleButton x:Name="CameraPanelToggle"

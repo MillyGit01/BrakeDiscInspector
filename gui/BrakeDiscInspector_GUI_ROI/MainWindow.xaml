@@ -3317,26 +3317,6 @@
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="SnackPanel"
-                  Grid.Row="1"
-                  Grid.RowSpan="3"
-                  HorizontalAlignment="Center"
-                  VerticalAlignment="Top"
-                  Margin="0,12,0,0"
-                  Padding="20,12"
-                  Background="{DynamicResource CanvasOverlayPanelBrush}" BorderBrush="{DynamicResource CanvasOverlayBorderBrush}" BorderThickness="1"
-                  CornerRadius="7"
-                  Visibility="Collapsed"
-                  Panel.ZIndex="900"
-                  IsHitTestVisible="False">
-                    <TextBlock x:Name="SnackText"
-                       Foreground="{DynamicResource CanvasOverlayInkBrush}"
-                        FontWeight="SemiBold"
-                        FontSize="13"
-                        TextWrapping="Wrap"
-                        MaxWidth="900"/>
-                </Border>
-
                 <Grid x:Name="RoiHudOverlay" Grid.Row="1" VerticalAlignment="Top" HorizontalAlignment="Left"
                       Margin="10,18,0,0" Panel.ZIndex="940" Visibility="Collapsed">
                     <Border x:Name="RoiHudPanel" Style="{StaticResource CanvasToolPanel}">
@@ -3383,13 +3363,20 @@
                     </StackPanel>
                 </Border>
 
-                <Grid x:Name="ZoomHudOverlay" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top"
-                      Margin="0,18,0,0" Panel.ZIndex="950">
+                <!-- Keep notifications below the toolbar without resizing the image. -->
+                <Grid x:Name="ZoomHudOverlay" Grid.Row="1" Margin="0,18,0,0" Panel.ZIndex="950">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Border x:Name="ZoomHUD" Style="{StaticResource CanvasToolPanel}"
+                    <Border x:Name="ZoomHUD" Grid.Column="1" Style="{StaticResource CanvasToolPanel}"
                             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,0,6,0"
                             Visibility="{Binding IsImageLoaded, ElementName=RootWindow, Converter={StaticResource BoolToVisibility}}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -3420,13 +3407,22 @@
                             <TextBlock x:Name="ZoomLevelText" Text="100%" Margin="3,0" VerticalAlignment="Center" FontSize="11"/>
                         </StackPanel>
                     </Border>
-                    <Border x:Name="CompactModePanel" Grid.Column="1" Style="{StaticResource CanvasToolPanel}"
+                    <Border x:Name="CompactModePanel" Grid.Column="2" Style="{StaticResource CanvasToolPanel}"
                             HorizontalAlignment="Center" VerticalAlignment="Top">
                         <ToggleButton x:Name="CanvasCompactToggle" Style="{StaticResource CanvasLayerRow}"
                                       Content="Modo compacto" FontWeight="SemiBold" MinWidth="138"
                                       AutomationProperties.Name="Modo compacto"
                                       ToolTip="Ajustar toda la interfaz a la pantalla conservando las proporciones"
                                       IsChecked="{Binding IsCompactModeEnabled, ElementName=RootWindow, Mode=TwoWay}"/>
+                    </Border>
+                    <Border x:Name="SnackPanel" Grid.Row="1" Grid.ColumnSpan="4"
+                            HorizontalAlignment="Center" VerticalAlignment="Top"
+                            Margin="10,8,10,0" Padding="14,8" CornerRadius="7"
+                            Background="{DynamicResource CanvasOverlayPanelBrush}"
+                            BorderBrush="{DynamicResource CanvasOverlayBorderBrush}" BorderThickness="1"
+                            Visibility="Collapsed" IsHitTestVisible="False">
+                        <TextBlock x:Name="SnackText" Foreground="{DynamicResource CanvasOverlayInkBrush}"
+                                   FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"/>
                     </Border>
                 </Grid>
 

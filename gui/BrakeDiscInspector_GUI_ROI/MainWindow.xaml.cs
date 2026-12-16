@@ -849,7 +849,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private enum MasterState { DrawM1_Pattern, DrawM1_Search, DrawM2_Pattern, DrawM2_Search, DrawInspection, Ready }
         private enum RoiCorner { TopLeft, TopRight, BottomRight, BottomLeft }
-        private MasterState _state = MasterState.DrawM1_Pattern;
+        private MasterState _state = MasterState.Ready;
 
         private Preset _preset = new();
         private MasterLayout _layout = new();     // inicio en blanco
@@ -1633,9 +1633,14 @@ namespace BrakeDiscInspector_GUI_ROI
 
             CancelMasterEditing(redraw: false);
 
+            _state = MasterState.Ready;
+            _isDrawing = false;
+            _tmpBuffer = null;
+            ClearPreview();
             ResetInspectionEditingFlags();
             ResetEditState();
             SetEditModeActive(false);
+            UpdateMasterEditButtonVisuals();
             UpdateInspectionEditButtons();
 
             ClearInspectionCanvasShapes();
@@ -6829,14 +6834,16 @@ namespace BrakeDiscInspector_GUI_ROI
         private void CanvasSurface_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (_canvasRotationDegrees != 0) ApplyCanvasViewportTransform();
-            if (ZoomHudOverlay == null || CompactModePanel == null || LayoutNameHud == null) return;
+            if (ZoomHUD == null || CompactModePanel == null || SnackPanel == null || LayoutNameHud == null) return;
             // Keep the compact switch reachable at the top even before a photo is loaded.
             bool narrow = e.NewSize.Width < 820;
-            ZoomHudOverlay.VerticalAlignment = narrow ? VerticalAlignment.Stretch : VerticalAlignment.Top;
-            Grid.SetColumn(CompactModePanel, narrow ? 0 : 1);
-            CompactModePanel.Margin = new Thickness(0, e.NewSize.Width < 435 ? 38 : 0, 0, 0);
-            ZoomHUD.VerticalAlignment = narrow ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+            bool stacked = e.NewSize.Width < 435;
+            Grid.SetRow(ZoomHUD, narrow ? 2 : 0);
+            Grid.SetColumn(CompactModePanel, narrow ? 1 : 2);
+            CompactModePanel.Margin = new Thickness(0, stacked ? 38 : 0, 0, 0);
             ZoomHUD.Margin = narrow ? new Thickness(0, 0, 0, 64) : new Thickness(0, 0, 6, 0);
+            // Leave room for the side panels on wide viewers and wrap on small screens.
+            SnackPanel.MaxWidth = stacked ? double.PositiveInfinity : Math.Clamp(e.NewSize.Width - 260, 260, 720);
             LayoutNameHud.MaxWidth = Math.Clamp(e.NewSize.Width - 200, 80, 220);
             if (e.NewSize.Width < 430 && RoiScoresToggle.IsChecked == true) RoiLayersToggle.IsChecked = false;
             foreach (var panel in new[] { ZoomHUD, CompactModePanel, DiskStatusPanel, RoiHudPanel, RoiScoreHudPanel, HeatmapHUD, LayoutNameHud })
@@ -7634,6 +7641,9 @@ namespace BrakeDiscInspector_GUI_ROI
                                     roi.Role == RoiRole.Master1Search ||
                                     roi.Role == RoiRole.Master2Pattern ||
                                     roi.Role == RoiRole.Master2Search;
+
+                // Dragging and the visibility refresh consult the canvas copy, not the layout.
+                if (isMasterRole) canvasRoi.IsFrozen = roi.IsFrozen;
 
                 SWRect expectedCanvasRect = default;
                 bool expectedRectValid = false;
@@ -10536,7 +10546,8 @@ namespace BrakeDiscInspector_GUI_ROI
         {
             if (BtnEditM1 != null && IconEditM1 != null)
             {
-                bool isEditing = _editingM1;
+                bool isEditing = _editingM1 || IsCreatingMaster(1);
+                ComboMasterRoiRole.IsEnabled = !isEditing;
                 IconEditM1.Symbol = isEditing
                     ? Wpf.Ui.Controls.SymbolRegular.Save24
                     : Wpf.Ui.Controls.SymbolRegular.Edit24;
@@ -10545,7 +10556,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
             if (BtnEditM2 != null && IconEditM2 != null)
             {
-                bool isEditing = _editingM2;
+                bool isEditing = _editingM2 || IsCreatingMaster(2);
+                ComboM2Role.IsEnabled = !isEditing;
                 IconEditM2.Symbol = isEditing
                     ? Wpf.Ui.Controls.SymbolRegular.Save24
                     : Wpf.Ui.Controls.SymbolRegular.Edit24;
@@ -12786,6 +12798,7 @@ namespace BrakeDiscInspector_GUI_ROI
             var bufferSource = "fresh";
             RoiModel? savedRoi = null;
             RoiRole? savedRole = null;
+            MasterState? nextMasterState = null;
 
             switch (stateForSave)
             {
@@ -12814,12 +12827,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     RefreshMasterTemplateCache("save-master1-pattern");
                     _workflowViewModel?.InvalidateMasterPatternCacheForRole(RoiRole.Master1Pattern, "save-master1-pattern");
 
-                    _tmpBuffer = null;
-                    if (!restoreStateAfterSave)
-                        _state = MasterState.DrawM1_Search;
-
-                    // Auto-cambiar el combo de rol a "Inspección Master 1"
-                    try { ComboMasterRoiRole.SelectedIndex = 1; } catch { }
+                    nextMasterState = MasterState.DrawM1_Search;
                     break;
 
                 case MasterState.DrawM1_Search:
@@ -12832,9 +12840,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
                     SaveRoiCropPreview(_layout.Master1Search, "M1_search");
 
-                    _tmpBuffer = null;
-                    if (!restoreStateAfterSave)
-                        _state = _layout.SingleMaster ? MasterState.Ready : MasterState.DrawM2_Pattern;
+                    nextMasterState = _layout.SingleMaster ? MasterState.Ready : MasterState.DrawM2_Pattern;
                     break;
 
                 case MasterState.DrawM2_Pattern:
@@ -12857,12 +12863,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     KeepOnlyMaster2InCanvas();
                     LogHeatmap("KeepOnlyMaster2InCanvas called after saving Master2Pattern.");
 
-                    _tmpBuffer = null;
-                    if (!restoreStateAfterSave)
-                        _state = MasterState.DrawM2_Search;
-
-                    // Auto-cambiar el combo de rol a "Inspección Master 2"
-                    try { ComboM2Role.SelectedIndex = 1; } catch { }
+                    nextMasterState = MasterState.DrawM2_Search;
                     break;
 
                 case MasterState.DrawM2_Search:
@@ -12889,11 +12890,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     // CODEX: string interpolation compatibility.
                     AppendLog($"[UI] Redraw forced after saving Master2-Search.");
 
-                    _tmpBuffer = null;
-
-                    // En este punto M1+M2 podrían estar completos → permite inspección pero NO la exige
-                    if (!restoreStateAfterSave)
-                        _state = MasterState.DrawInspection; // Puedes seguir con inspección si quieres
+                    nextMasterState = MasterState.DrawInspection;
                     break;
 
                 case MasterState.DrawInspection:
@@ -12998,6 +12995,19 @@ namespace BrakeDiscInspector_GUI_ROI
             }
 
             var saved = TrySaveLayoutGuarded("[wizard]", $"save => {layoutPath}", requireMasters: requireMastersForSave, out var saveError);
+
+            // Conserva el dibujo y el rol activo hasta que el layout se haya escrito en disco.
+            if (saved && nextMasterState.HasValue)
+            {
+                _tmpBuffer = null;
+                if (!restoreStateAfterSave)
+                    _state = nextMasterState.Value;
+
+                if (savedRole == RoiRole.Master1Pattern)
+                    ComboMasterRoiRole.SelectedIndex = 1;
+                else if (savedRole == RoiRole.Master2Pattern)
+                    ComboM2Role.SelectedIndex = 1;
+            }
 
             if (!skipRedrawForMasterInspection)
             {
@@ -17393,6 +17403,8 @@ namespace BrakeDiscInspector_GUI_ROI
 
             _editingM1 = false;
             _editingM2 = false;
+            ClearPreview();
+            _tmpBuffer = null;
 
             if (role == RoiRole.Master1Pattern || role == RoiRole.Master1Search)
             {
@@ -17495,10 +17507,15 @@ namespace BrakeDiscInspector_GUI_ROI
                 var cleared = TryClearCurrentStatePersistedRoi(out var role);
                 if (cleared)
                 {
+                    if (_editingM1 || _editingM2)
+                    {
+                        CancelMasterEditing(redraw: false);
+                    }
                     _activeEditableRoiId = null;
                     SetEditModeActive(false);
                     _isDrawing = false;
                     _tmpBuffer = null;
+                    UpdateMasterEditButtonVisuals();
                     ClearAnalysisCentersForRemovedRoi(role);
                     AppendLog($"[align] cleared {role}");
                     RedrawOverlaySafe();
@@ -17566,6 +17583,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void CancelActiveDrawing()
         {
+            ClearPreview();
             SetEditModeActive(false);
             _editingM1 = false;
             _editingM2 = false;
@@ -17699,119 +17717,104 @@ namespace BrakeDiscInspector_GUI_ROI
             }
         }
 
-        private void BtnEditM1_Click(object sender, RoutedEventArgs e)
+        private bool IsCreatingMaster(int index)
         {
-            if (_layout == null)
+            var active = index == 1 ? _activeMaster1Role : _activeMaster2Role;
+            return _editModeActive && !_editingM1 && !_editingM2 && active.HasValue
+                && _state == ResolveMasterState(active.Value);
+        }
+
+        private void BtnEditM1_Click(object sender, RoutedEventArgs e) => ToggleMasterEditor(1);
+
+        private void ToggleMasterEditor(int index)
+        {
+            if (_layout == null || !IsImageLoaded)
             {
-                Snack("Carga un layout antes de editar Master 1.");
+                Snack("Carga una imagen antes de editar el máster.");
                 return;
             }
 
-            GuiLog.Info($"[master] BtnEditM1_Click ENTER editingM1={_editingM1} editingM2={_editingM2} state={_state} editModeActive={_editModeActive} activeEditableRoiId={_activeEditableRoiId ?? "<null>"}");
+            if (index == 2 && _layout.SingleMaster) return;
+            if (_editingInspectionSlot.HasValue) ExitInspectionEditMode(saveChanges: true);
 
-            if (_editingInspectionSlot.HasValue)
+            var role = GetSelectedMasterRole(index);
+            var editing = index == 1 ? _editingM1 : _editingM2;
+            var creating = IsCreatingMaster(index);
+            GuiLog.Info($"[master] ToggleMasterEditor role={role} state={_state} editing={editing} creating={creating}");
+
+            if (editing || creating)
             {
-                ExitInspectionEditMode(saveChanges: true);
-            }
-
-            if (_editingM2)
-            {
-                CancelMasterEditing(redraw: false);
-            }
-
-            var targetRole = GetSelectedMasterRole(1);
-            bool hasPattern = GetMasterRoiForRole(RoiRole.Master1Pattern) != null;
-            bool hasSearch = GetMasterRoiForRole(RoiRole.Master1Search) != null;
-            bool hasTarget = targetRole switch
-            {
-                RoiRole.Master1Pattern => hasPattern,
-                RoiRole.Master1Search => hasSearch,
-                _ => false
-            };
-
-            bool drawingTargetRole = (_state == MasterState.DrawM1_Pattern && targetRole == RoiRole.Master1Pattern)
-                || (_state == MasterState.DrawM1_Search && targetRole == RoiRole.Master1Search);
-
-            GuiLog.Info(
-                $"[master] BtnEditM1_Click targetRole={targetRole} hasPattern={hasPattern} hasSearch={hasSearch} hasTarget={hasTarget} " +
-                $"drawingTargetRole={drawingTargetRole} tmpBuffer={_tmpBuffer != null} activeEditableRoiId={_activeEditableRoiId ?? "<null>"}");
-
-            if (IsMasterCreateDragActive(targetRole))
-            {
-                Snack("Termina el dibujo antes de guardar.");
-                GuiLog.Info($"[master] BtnEditM1_Click blocked: draw active role={targetRole} state={_state}");
-                return;
-            }
-
-            if (drawingTargetRole)
-            {
-                bool hasEditableDraft = _tmpBuffer != null || !string.IsNullOrWhiteSpace(_activeEditableRoiId);
-                GuiLog.Info($"[master] BtnEditM1_Click DRAW-PATH role={targetRole} hasEditableDraft={hasEditableDraft} editModeActive={_editModeActive}");
-
-                if (!hasEditableDraft)
+                if (_isDrawing || _dragShape != null)
                 {
-                    Snack("Dibuja el ROI en el canvas antes de guardar.");
-                    GuiLog.Info($"[master] BtnEditM1_Click DRAW-PATH missing-roi role={targetRole}");
+                    Snack("Termina el dibujo antes de guardar.");
+                    return;
+                }
+                if (creating && (_tmpBuffer?.Role != role || !MasterRequirements.Valid(_tmpBuffer)))
+                {
+                    Snack("Dibuja la ROI en la imagen antes de guardar.");
                     return;
                 }
 
-                var targetState = ResolveMasterState(targetRole);
-                SaveFor(targetState);
-
-                SetEditModeActive(false);
-                _isDrawing = false;
-                _activeEditableRoiId = null;
-                _activeMaster1Role = null;
-                _editingM1 = false;
-                SetEditModeActive(_editingM2);
-                UpdateMasterEditButtonVisuals();
-                _state = MasterState.Ready;
-
-                GuiLog.Info($"[master] BtnEditM1_Click DRAW-PATH saved role={targetRole} -> state={_state}");
-                UpdateWorkflowMasterEditState();
-                return;
-            }
-
-            if (!_editingM1)
-            {
-                if (!hasTarget)
-                {
-                    Snack("Usa + para dibujar primero el patrón o la búsqueda seleccionada de M1.");
-                    GuiLog.Info($"[master] BtnEditM1_Click NO-ROI targetRole={targetRole} hasPattern={hasPattern} hasSearch={hasSearch}");
-                    return;
-                }
-
-                // Freeze every master ROI and only unfreeze the one selected in the combobox.
-                SetMasterFrozen(1, true);
-                SetMasterFrozen(2, true);
-                SetMasterRoleFrozen(targetRole, false);
-
-                _activeMaster1Role = targetRole;
-                _state = MasterState.Ready;
-                _isDrawing = false;
-                _editingM1 = true;
-                SetEditModeActive(true);
-                UpdateMasterEditButtonVisuals();
-
-                RemoveAdornersForMaster(1);
-                AttachAdornersForMaster(1);
-                RedrawOverlaySafe();
-            }
-            else
-            {
+                var previousState = _state;
                 SaveMasterWizardFlow();
-
-                SetMasterFrozen(1, true);
-
-                RemoveAdornersForMaster(1);
-                _editingM1 = false;
-                _activeMaster1Role = null;
-                SetEditModeActive(_editingM2);
+                if (_editModeActive)
+                {
+                    _state = previousState;
+                    return;
+                }
+                _state = MasterState.Ready;
+                SetMasterFrozen(index, true);
+                RemoveAdornersForMaster(index);
+                _editingM1 = _editingM2 = false;
+                _activeMaster1Role = _activeMaster2Role = null;
                 UpdateMasterEditButtonVisuals();
+                UpdateWorkflowMasterEditState();
                 RedrawOverlaySafe();
+                return;
             }
 
+            if (_editingM1 || _editingM2 || IsCreatingMaster(1) || IsCreatingMaster(2))
+            {
+                Snack("Termina la edición del otro máster antes de cambiar.");
+                return;
+            }
+
+            if (!MasterRequirements.Valid(GetMasterRoiForRole(role)))
+            {
+                Snack($"Usa + para dibujar primero la ROI seleccionada de M{index}.");
+                return;
+            }
+
+            // Only + starts a drawing. A pencil opens the saved model even if a
+            // previous wizard step or a hidden layer referred to the same role.
+            ClearPreview();
+            _tmpBuffer = null;
+            _state = MasterState.Ready;
+            _isDrawing = false;
+            _editingM1 = index == 1;
+            _editingM2 = index == 2;
+            _activeMaster1Role = _editingM1 ? role : null;
+            _activeMaster2Role = _editingM2 ? role : null;
+            SetMasterFrozen(1, true);
+            SetMasterFrozen(2, true);
+            SetMasterRoleFrozen(role, false);
+            SetEditModeActive(true);
+            switch (role)
+            {
+                case RoiRole.Master1Pattern: _showMaster1PatternOverlay = true; break;
+                case RoiRole.Master1Search: _showMaster1SearchOverlay = true; break;
+                case RoiRole.Master2Pattern: _showMaster2PatternOverlay = true; break;
+                case RoiRole.Master2Search: _showMaster2SearchOverlay = true; break;
+            }
+            SetRoiVisibility(role, true);
+            UpdateMasterEditButtonVisuals();
             UpdateWorkflowMasterEditState();
+            RedrawOverlaySafe();
+            AttachAdornersForMaster(index);
+            RequestRoiVisibilityRefresh();
+            UpdateRoiHud();
+            var part = role is RoiRole.Master1Pattern or RoiRole.Master2Pattern ? "patrón" : "zona de búsqueda";
+            Snack($"Editando {part} de M{index} · Ajusta la ROI y pulsa el disquete para guardar.");
         }
 
         private void BtnM1S_Create_Click(object sender, RoutedEventArgs e) => StartDrawingFor(MasterState.DrawM1_Search, ComboMasterRoiShape);
@@ -17832,99 +17835,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
         private void BtnM2S_Remove_Click(object sender, RoutedEventArgs e) => RemoveFor(MasterState.DrawM2_Search);
 
-        private void BtnEditM2_Click(object sender, RoutedEventArgs e)
-        {
-            if (_layout == null)
-            {
-                Snack("Carga un layout antes de editar Master 2.");
-                return;
-            }
-
-            GuiLog.Info($"[master] BtnEditM2_Click ENTER editingM1={_editingM1} editingM2={_editingM2} state={_state}");
-
-            if (_editingInspectionSlot.HasValue)
-            {
-                ExitInspectionEditMode(saveChanges: true);
-            }
-
-            if (_editingM1)
-            {
-                CancelMasterEditing(redraw: false);
-            }
-
-            var targetRole = GetSelectedMasterRole(2);
-            bool hasPattern = GetMasterRoiForRole(RoiRole.Master2Pattern) != null;
-            bool hasSearch = GetMasterRoiForRole(RoiRole.Master2Search) != null;
-            bool hasTarget = targetRole switch
-            {
-                RoiRole.Master2Pattern => hasPattern,
-                RoiRole.Master2Search => hasSearch,
-                _ => false
-            };
-
-            GuiLog.Info($"[master] BtnEditM2_Click targetRole={targetRole} hasPattern={hasPattern} hasSearch={hasSearch} hasTarget={hasTarget}");
-
-            if (IsMasterCreateDragActive(targetRole))
-            {
-                Snack("Termina el dibujo antes de guardar.");
-                GuiLog.Info($"[master] BtnEditM2_Click blocked: draw active role={targetRole} state={_state}");
-                return;
-            }
-
-            if (!_editingM2)
-            {
-                if (!hasTarget)
-                {
-                    var isDrawingM2 = _state == MasterState.DrawM2_Pattern || _state == MasterState.DrawM2_Search;
-
-                    // Permite guardar un ROI recién dibujado para Master 2 aunque todavía no esté persistido
-                    if (isDrawingM2 && _tmpBuffer != null)
-                    {
-                        SaveFor(_state);
-                        UpdateWorkflowMasterEditState();
-                        return;
-                    }
-
-                    string msg = targetRole == RoiRole.Master2Pattern
-                        ? "No hay ROI Master 2 Pattern. Crea el ROI antes de editar."
-                        : "No hay ROI Master 2 Search. Crea el ROI antes de editar.";
-
-                    Snack(msg);
-                    GuiLog.Info($"[master] BtnEditM2_Click NO-ROI targetRole={targetRole} hasPattern={hasPattern} hasSearch={hasSearch}");
-                    return;
-                }
-
-                SetMasterFrozen(1, true);
-                SetMasterFrozen(2, true);
-                SetMasterRoleFrozen(targetRole, false);
-
-                _activeMaster2Role = targetRole;
-                _state = MasterState.Ready;
-                _isDrawing = false;
-                _editingM2 = true;
-                SetEditModeActive(true);
-                UpdateMasterEditButtonVisuals();
-
-                RemoveAdornersForMaster(2);
-                AttachAdornersForMaster(2);
-                RedrawOverlaySafe();
-            }
-            else
-            {
-                SaveMasterWizardFlow();
-
-                SetMasterFrozen(2, true);
-
-                RemoveAdornersForMaster(2);
-                _editingM2 = false;
-                _activeMaster2Role = null;
-                SetEditModeActive(_editingM1);
-                UpdateMasterEditButtonVisuals();
-                RedrawOverlaySafe();
-            }
-
-            UpdateWorkflowMasterEditState();
-        }
+        private void BtnEditM2_Click(object sender, RoutedEventArgs e) => ToggleMasterEditor(2);
 
         private async void BtnLoadModel_Click(object sender, RoutedEventArgs e)
         {

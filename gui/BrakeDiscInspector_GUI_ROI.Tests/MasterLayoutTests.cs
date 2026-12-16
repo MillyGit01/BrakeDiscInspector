@@ -1,11 +1,36 @@
 using System.Text.Json;
 using BrakeDiscInspector_GUI_ROI;
+using BrakeDiscInspector_GUI_ROI.Helpers;
 using Xunit;
 
 namespace BrakeDiscInspector_GUI_ROI.Tests;
 
 public class MasterLayoutTests
 {
+    [Fact]
+    public void RapidMasterSaveRetries_PreserveEveryPreviousPattern()
+    {
+        var folder = Directory.CreateTempSubdirectory("bdi-master-");
+        try
+        {
+            var pattern = Path.Combine(folder.FullName, "master1_pattern.png");
+            var versions = new[] { "a", "b", "c", "d", "e" };
+            foreach (var version in versions)
+            {
+                File.WriteAllText(pattern, version);
+                ObsoleteFileHelper.MoveExistingFilesToObsolete(folder.FullName, "master1_pattern*.png");
+            }
+
+            var archive = RecipePathHelper.GetObsoleteFolder(folder.FullName);
+            var saved = Directory.GetFiles(archive, "master1_pattern*.png").Select(File.ReadAllText);
+            Assert.Equal(versions, saved.OrderBy(value => value));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void AnnulusRoiSerialization_RoundTripsInnerRadius()
     {

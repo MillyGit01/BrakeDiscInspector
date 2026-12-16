@@ -109,17 +109,15 @@ namespace BrakeDiscInspector_GUI_ROI.Helpers
 
                 if (File.Exists(target))
                 {
-                    var stamped = Path.Combine(
-                        obsoleteFolder,
-                        Path.GetFileNameWithoutExtension(fileName)
-                        + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")
-                        + Path.GetExtension(fileName));
-                    File.Move(file, stamped, overwrite: false);
+                    var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                    var stem = Path.GetFileNameWithoutExtension(fileName) + "_" + stamp;
+                    var extension = Path.GetExtension(fileName);
+                    target = Path.Combine(obsoleteFolder, stem + extension);
+                    // El operador puede reintentar el guardado dentro del mismo segundo.
+                    for (int i = 1; File.Exists(target); i++)
+                        target = Path.Combine(obsoleteFolder, $"{stem}_{i}{extension}");
                 }
-                else
-                {
-                    File.Move(file, target);
-                }
+                File.Move(file, target, overwrite: false);
             }
         }
     }

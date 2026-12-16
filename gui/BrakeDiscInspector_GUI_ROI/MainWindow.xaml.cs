@@ -12798,6 +12798,7 @@ namespace BrakeDiscInspector_GUI_ROI
             var bufferSource = "fresh";
             RoiModel? savedRoi = null;
             RoiRole? savedRole = null;
+            MasterState? nextMasterState = null;
 
             switch (stateForSave)
             {
@@ -12826,12 +12827,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     RefreshMasterTemplateCache("save-master1-pattern");
                     _workflowViewModel?.InvalidateMasterPatternCacheForRole(RoiRole.Master1Pattern, "save-master1-pattern");
 
-                    _tmpBuffer = null;
-                    if (!restoreStateAfterSave)
-                        _state = MasterState.DrawM1_Search;
-
-                    // Auto-cambiar el combo de rol a "Inspección Master 1"
-                    try { ComboMasterRoiRole.SelectedIndex = 1; } catch { }
+                    nextMasterState = MasterState.DrawM1_Search;
                     break;
 
                 case MasterState.DrawM1_Search:
@@ -12844,9 +12840,7 @@ namespace BrakeDiscInspector_GUI_ROI
 
                     SaveRoiCropPreview(_layout.Master1Search, "M1_search");
 
-                    _tmpBuffer = null;
-                    if (!restoreStateAfterSave)
-                        _state = _layout.SingleMaster ? MasterState.Ready : MasterState.DrawM2_Pattern;
+                    nextMasterState = _layout.SingleMaster ? MasterState.Ready : MasterState.DrawM2_Pattern;
                     break;
 
                 case MasterState.DrawM2_Pattern:
@@ -12869,12 +12863,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     KeepOnlyMaster2InCanvas();
                     LogHeatmap("KeepOnlyMaster2InCanvas called after saving Master2Pattern.");
 
-                    _tmpBuffer = null;
-                    if (!restoreStateAfterSave)
-                        _state = MasterState.DrawM2_Search;
-
-                    // Auto-cambiar el combo de rol a "Inspección Master 2"
-                    try { ComboM2Role.SelectedIndex = 1; } catch { }
+                    nextMasterState = MasterState.DrawM2_Search;
                     break;
 
                 case MasterState.DrawM2_Search:
@@ -12901,11 +12890,7 @@ namespace BrakeDiscInspector_GUI_ROI
                     // CODEX: string interpolation compatibility.
                     AppendLog($"[UI] Redraw forced after saving Master2-Search.");
 
-                    _tmpBuffer = null;
-
-                    // En este punto M1+M2 podrían estar completos → permite inspección pero NO la exige
-                    if (!restoreStateAfterSave)
-                        _state = MasterState.DrawInspection; // Puedes seguir con inspección si quieres
+                    nextMasterState = MasterState.DrawInspection;
                     break;
 
                 case MasterState.DrawInspection:
@@ -13010,6 +12995,19 @@ namespace BrakeDiscInspector_GUI_ROI
             }
 
             var saved = TrySaveLayoutGuarded("[wizard]", $"save => {layoutPath}", requireMasters: requireMastersForSave, out var saveError);
+
+            // Conserva el dibujo y el rol activo hasta que el layout se haya escrito en disco.
+            if (saved && nextMasterState.HasValue)
+            {
+                _tmpBuffer = null;
+                if (!restoreStateAfterSave)
+                    _state = nextMasterState.Value;
+
+                if (savedRole == RoiRole.Master1Pattern)
+                    ComboMasterRoiRole.SelectedIndex = 1;
+                else if (savedRole == RoiRole.Master2Pattern)
+                    ComboM2Role.SelectedIndex = 1;
+            }
 
             if (!skipRedrawForMasterInspection)
             {
